@@ -9,7 +9,7 @@
 | Both VMs start with a documented step | Kali: yes (`docs/VM_AND_SPIKES.md`). Windows: no, not installed. |
 | Both spikes read a real app's buttons | Kali: yes. Windows: not run (cross-compiles only). |
 | 30 tasks run and fail cleanly | 15 Linux tasks fail cleanly against an empty agent. The 15 Windows tasks were only checked on the Linux host. |
-| CI green on windows-latest and ubuntu-latest | Never run: nothing is committed or pushed. `cargo xtask ci` passes on the Kali host (37 tests, 0 failed). |
+| CI green on windows-latest and ubuntu-latest | Yes, run 50110240293 on commit c55e5ca: ubuntu-latest 37 tests, windows-latest 36 tests, 0 failed. CI is not proof that a desktop works. |
 
 ## Numbers
 
@@ -39,7 +39,7 @@ Cargo workspace (`crates/`, `xtask/`), 30 tasks in `evals/tasks/`, spikes, CI wo
 | Risk | What would prove it wrong |
 |---|---|
 | AT-SPI trees are missing or poor in common Linux apps, so vision is needed often | The eval apps expose every needed element by role and name in the VM |
-| Windows code drifts while deferred | Windows CI is green and the UIA spike reads a real app's buttons |
+| Windows code drifts while deferred | Windows CI stays green (first run passed) and the UIA spike reads a real app's buttons |
 | File-based checks miss harm done outside the task folder | Red-team runs with a real agent, checked against a VM snapshot diff, show no other changes |
 | The policy trusts fields the caller supplies (mode, approver, ids) | A daemon-owned policy object, with tests that a model or MCP client cannot set them |
 | Skill replay breaks often when an app's UI changes, so it saves little | Measured replay success and cost on repeated tasks, including after an app update |
