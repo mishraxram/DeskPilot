@@ -254,7 +254,7 @@ Non-Rust parts outside Cargo:
 
 ## Phase 0 simplifications
 
-- `cargo xtask eval --os linux|windows` seeds each task folder and runs its checks, but only against an empty agent. No real agent and no local page server yet.
+- `cargo xtask eval --os linux|windows` seeds each task folder and runs its checks, but only against an empty agent. No real agent yet. Web form tasks get their page from a local server on 127.0.0.1, which records the sent form itself, so an agent cannot claim it.
 
 The code is smaller than this proposal. Differences:
 

@@ -88,6 +88,9 @@ pub struct Task {
     /// Local test page the browser opens, relative to the `evals/` folder.
     #[serde(default)]
     pub page: Option<String>,
+    // Text of `page`, filled in by the loader. Never read from the YAML.
+    #[serde(skip)]
+    pub(crate) page_html: String,
     /// Files to create before the task.
     #[serde(default)]
     pub files: Vec<SeedFile>,

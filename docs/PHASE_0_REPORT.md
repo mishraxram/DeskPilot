@@ -32,7 +32,6 @@ Cargo workspace (`crates/`, `xtask/`), 30 tasks in `evals/tasks/`, spikes, CI wo
 
 - Kali VM: default password not changed, no `clean` snapshot.
 - virtio-win checksum not compared. Windows ISO hash not verified against the publisher.
-- No local page server for the web form tasks.
 
 ## Top 5 risks
 

@@ -20,7 +20,7 @@ pub fn eval(os: Os) -> ExitCode {
     let (mut total, mut passed, mut errors) = (0, 0, 0);
     for task in tasks.iter().filter(|t| t.os == os) {
         // No agent is connected yet, so this measures the empty baseline.
-        let report = run_task(task, &runs, |_, _| Outcome::default());
+        let report = run_task(task, &runs, |_, _, _| Outcome::default());
         total += 1;
         if let Some(error) = &report.error {
             errors += 1;

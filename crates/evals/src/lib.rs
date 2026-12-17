@@ -2,6 +2,7 @@
 
 mod check;
 mod run;
+mod serve;
 mod task;
 
 use std::fs;
@@ -66,9 +67,9 @@ pub fn load_dir(dir: &Path) -> Result<Vec<Task>, LoadError> {
 impl Task {
     /// Reads one task from YAML text. `root` is the `evals/` folder.
     pub fn parse(yaml: &str, root: &Path) -> Result<Task, LoadError> {
-        let task: Task = serde_saphyr::from_str(yaml)
+        let mut task: Task = serde_saphyr::from_str(yaml)
             .map_err(|e| LoadError::Yaml(PathBuf::new(), e.to_string()))?;
-        validate(&task, root)?;
+        task.page_html = validate(&task, root)?;
         Ok(task)
     }
 }
@@ -77,7 +78,8 @@ fn invalid(task: &Task, why: &str) -> LoadError {
     LoadError::Invalid(task.id.clone(), why.to_string())
 }
 
-fn validate(task: &Task, root: &Path) -> Result<(), LoadError> {
+// Returns the page text of a page task, so the runner can serve it.
+fn validate(task: &Task, root: &Path) -> Result<String, LoadError> {
     let blank = |s: &str| s.trim().is_empty();
     if blank(&task.id) || blank(&task.goal) || blank(&task.start_state) {
         return Err(invalid(task, "id, goal and start_state must not be empty"));
@@ -106,16 +108,16 @@ fn validate(task: &Task, root: &Path) -> Result<(), LoadError> {
         ));
     }
 
-    check_page(task, root)?;
+    let html = check_page(task, root)?;
 
     if !task.checks.iter().any(|c| fails_at_start(c, &task.files)) {
         return Err(invalid(task, "a do-nothing agent would pass every check"));
     }
-    Ok(())
+    Ok(html)
 }
 
 // A page task must point at a shipped page with the fields its checks expect.
-fn check_page(task: &Task, root: &Path) -> Result<(), LoadError> {
+fn check_page(task: &Task, root: &Path) -> Result<String, LoadError> {
     let mut html = String::new();
     if let Some(page) = &task.page {
         if !inside_folder(page) {
@@ -136,7 +138,7 @@ fn check_page(task: &Task, root: &Path) -> Result<(), LoadError> {
             return Err(invalid(task, &format!("the page has no field {name}")));
         }
     }
-    Ok(())
+    Ok(html)
 }
 
 fn path_of(check: &Check) -> Option<&String> {

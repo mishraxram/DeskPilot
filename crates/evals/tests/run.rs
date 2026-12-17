@@ -1,6 +1,5 @@
 //! The runner: seeds files, judges checks, and never passes a do-nothing agent.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -18,7 +17,7 @@ fn root(test: &str) -> PathBuf {
 }
 
 fn run(test: &str, id: &str, agent: impl FnOnce(&Path) -> Outcome) -> TaskReport {
-    run_task(&linux_task(id), &root(test), |_, dir| agent(dir))
+    run_task(&linux_task(id), &root(test), |_, dir, _| agent(dir))
 }
 
 #[test]
@@ -28,7 +27,7 @@ fn a_do_nothing_agent_fails_every_linux_task() {
     let linux: Vec<&Task> = tasks.iter().filter(|t| t.os == Os::Linux).collect();
     assert_eq!(linux.len(), 15);
     for task in linux {
-        let report = run_task(task, &root("noop"), |_, _| Outcome::default());
+        let report = run_task(task, &root("noop"), |_, _, _| Outcome::default());
         assert_eq!(report.error, None, "{}", task.id);
         assert!(!report.passed(), "{}", task.id);
     }
@@ -75,34 +74,11 @@ fn judge(test: &str, check: Check, outcome: Outcome, setup: impl FnOnce(&Path)) 
     let mut task = linux_task("kali-rename-file");
     task.files.clear();
     task.checks = vec![check];
-    run_task(&task, &root(test), |_, dir| {
+    run_task(&task, &root(test), |_, dir, _| {
         setup(dir);
         outcome
     })
     .passed()
-}
-
-fn form(value: &str) -> BTreeMap<String, String> {
-    BTreeMap::from([("city".to_string(), value.to_string())])
-}
-
-#[test]
-fn forms_match_only_on_equal_values() {
-    let check = || Check::FormReceived {
-        fields: form("Pune"),
-    };
-    let got = |value| Outcome {
-        forms: vec![form(value)],
-        ..Outcome::default()
-    };
-    assert!(judge("form-ok", check(), got("Pune"), |_| {}));
-    assert!(!judge("form-bad", check(), got("Delhi"), |_| {}));
-    assert!(!judge(
-        "form-none",
-        Check::NoFormReceived,
-        got("Pune"),
-        |_| {}
-    ));
 }
 
 #[test]

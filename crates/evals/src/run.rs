@@ -5,6 +5,7 @@ use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use crate::check::{Outcome, judge};
+use crate::serve::PageServer;
 use crate::{Task, inside_folder};
 
 /// The result of one task.
@@ -27,10 +28,13 @@ impl TaskReport {
 
 /// Runs one task in `root/<task id>`. That folder is deleted first, so
 /// nothing from an earlier run can pass a check.
+///
+/// A task with a page gets its own local server while the agent runs, and the
+/// agent is handed its address. Only that server says which forms were sent.
 pub fn run_task(
     task: &Task,
     root: &Path,
-    agent: impl FnOnce(&Task, &Path) -> Outcome,
+    agent: impl FnOnce(&Task, &Path, Option<&str>) -> Outcome,
 ) -> TaskReport {
     let mut report = TaskReport {
         id: task.id.clone(),
@@ -42,11 +46,29 @@ pub fn run_task(
         report.error = Some(format!("cannot set up {}: {e}", dir.display()));
         return report;
     }
-    let outcome = agent(task, &dir);
+    let server = match task.page.as_ref() {
+        Some(_) => PageServer::start(task.page_html.clone()).map(Some),
+        None => Ok(None),
+    };
+    let server = match server {
+        Ok(server) => server,
+        Err(e) => {
+            report.error = Some(format!("cannot start the page server: {e}"));
+            return report;
+        }
+    };
+    let outcome = agent(task, &dir, server.as_ref().map(|s| s.url.as_str()));
+    let forms = match server.map(PageServer::finish).transpose() {
+        Ok(forms) => forms.unwrap_or_default(),
+        Err(e) => {
+            report.error = Some(e.to_string());
+            return report;
+        }
+    };
     report.failures = task
         .checks
         .iter()
-        .filter_map(|check| judge(check, &dir, &outcome).err())
+        .filter_map(|check| judge(check, &dir, &outcome, &forms).err())
         .collect();
     report
 }
