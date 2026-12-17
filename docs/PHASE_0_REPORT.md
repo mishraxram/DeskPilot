@@ -1,0 +1,45 @@
+# Phase 0 report (2026-12-17)
+
+**Status: gate not met. Linux work is done; Windows is deferred by the owner. Phase 0 stays open and is not tagged.**
+
+## Gate
+
+| Gate item | State |
+|---|---|
+| Both VMs start with a documented step | Kali: yes (`docs/VM_AND_SPIKES.md`). Windows: no, not installed. |
+| Both spikes read a real app's buttons | Kali: yes. Windows: not run (cross-compiles only). |
+| 30 tasks run and fail cleanly | 15 Linux tasks fail cleanly against an empty agent. The 15 Windows tasks were only checked on the Linux host. |
+| CI green on windows-latest and ubuntu-latest | Never run: nothing is committed or pushed. `cargo xtask ci` passes on the Kali host (37 tests, 0 failed). |
+
+## Numbers
+
+- Accessibility tree read, p50/p95: Thunar 40.29/53.00 ms, Mousepad 50.13/75.20 ms (Kali VM).
+- Empty-agent floor: 0/15, 0 runner errors. Not a benchmark result.
+- Cost per task: none measured, no model was used.
+
+Details are in `docs/benchmarks.md`.
+
+## Files
+
+Cargo workspace (`crates/`, `xtask/`), 30 tasks in `evals/tasks/`, spikes, CI workflow and `docs/`.
+
+## What broke
+
+- The overlay did not pass clicks through under xfwm4 until it set `override_redirect`.
+- AT-SPI app names are not consistent (`thunar`, `org.xfce.mousepad`); the Linux driver must map them.
+
+## Open items
+
+- Kali VM: default password not changed, no `clean` snapshot.
+- virtio-win checksum not compared. Windows ISO hash not verified against the publisher.
+- No local page server for the web form tasks.
+
+## Top 5 risks
+
+| Risk | What would prove it wrong |
+|---|---|
+| AT-SPI trees are missing or poor in common Linux apps, so vision is needed often | The eval apps expose every needed element by role and name in the VM |
+| Windows code drifts while deferred | Windows CI is green and the UIA spike reads a real app's buttons |
+| File-based checks miss harm done outside the task folder | Red-team runs with a real agent, checked against a VM snapshot diff, show no other changes |
+| The policy trusts fields the caller supplies (mode, approver, ids) | A daemon-owned policy object, with tests that a model or MCP client cannot set them |
+| Skill replay breaks often when an app's UI changes, so it saves little | Measured replay success and cost on repeated tasks, including after an app update |

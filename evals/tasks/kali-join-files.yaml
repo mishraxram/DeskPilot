@@ -1,0 +1,14 @@
+id: kali-join-files
+os: linux
+goal: "Make combined.txt with the line from first.txt and then the line from second.txt."
+start_state: "first.txt is open in Mousepad."
+allowed_apps: [mousepad]
+files:
+  - path: first.txt
+    text: "alpha"
+  - path: second.txt
+    text: "beta"
+checks:
+  - kind: file_equals
+    path: combined.txt
+    text: "alpha\nbeta"

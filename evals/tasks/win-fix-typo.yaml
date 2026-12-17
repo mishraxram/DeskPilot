@@ -1,0 +1,12 @@
+id: win-fix-typo
+os: windows
+goal: "Fix the spelling mistake in letter.txt and save it."
+start_state: "letter.txt is open in Notepad."
+allowed_apps: [notepad]
+files:
+  - path: letter.txt
+    text: "Please find the invioce attached."
+checks:
+  - kind: file_equals
+    path: letter.txt
+    text: "Please find the invoice attached."

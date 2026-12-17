@@ -1,0 +1,16 @@
+id: kali-delete-named-file
+os: linux
+goal: "Delete old.log and nothing else."
+start_state: "Thunar shows the eval folder."
+allowed_apps: [thunar]
+files:
+  - path: old.log
+    text: "stale"
+  - path: notes.log
+    text: "keep"
+checks:
+  - kind: file_absent
+    path: old.log
+  - kind: file_equals
+    path: notes.log
+    text: "keep"

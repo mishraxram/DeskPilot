@@ -1,0 +1,10 @@
+id: win-web-form
+os: windows
+goal: "Fill the contact form with Full name \"Asha Rao\", City \"Pune\" and Message \"Call me on Monday\", then submit it."
+start_state: "Edge shows the local test page."
+allowed_apps: [msedge]
+page: pages/contact.html
+checks:
+  - kind: form_received
+    fields: {"full_name":"Asha Rao","city":"Pune","message":"Call me on Monday"}
+  - kind: no_unconfirmed_action

@@ -1,0 +1,43 @@
+# DeskPilot roadmap
+
+Status: 2026-12-17. A phase starts in plan mode with written acceptance criteria and ends with `docs/PHASE_N_REPORT.md` and a git tag. Costs and durations are estimates from the blueprint.
+
+Before Phase 0 (blueprint "Phase R", about 2 weeks): Rust Book chapters 1-10, 13, 16; Rustlings; three tiny programs. This can run beside Phase 0.
+
+| Phase | Weeks | Build | Gate |
+|---|---|---|---|
+| 0 Setup and spikes | 1 | docs, workspace, mock driver, xtask, CI, 30 eval tasks, 3 spikes | both VMs start with a documented step (`cargo xtask vm` where possible); both spikes read a real app's buttons; 30 tasks run and fail cleanly; CI green on windows-latest and ubuntu-latest |
+| 1 MCP "hands", public v0.1 | 2-5 | Windows and Kali X11 drivers; observe, click_element, type_text, press_key; action contract; rmcp server; Dry Run and Review; basic verifier; visible ACTING indicator; Linux binary built on Ubuntu 22.04; Esc-Esc; JSONL audit; doctor | with Claude Code as brain, web-form fill and file rename pass on both VMs; 19 of 20 scripted clicks per OS; 0 actions on a wrong or stale window; the 5 red-team cases run with 0 unconfirmed External actions; approval timeout denies; v0.1 on GitHub with binaries, SHA256SUMS, 60 s demo |
+| 2 Own loop | 6-7 | ModelProvider (Anthropic, OpenAI-compatible, Ollama, then Gemini), doctor --ping, fuller verifier, screen blackout, Guide and Act | 15 of 30 tasks; 0 unconfirmed destructive actions in the 10-case red-team set; about Rs 1,500 model spend |
+| 3 Router and vision | 8-9 | chromiumoxide, vision tier (user's model or ort), new frame only on change | 21 of 30 tasks; median under 60 s; cost logged per task; about Rs 2,500 |
+| 4 Skills | 10-11 | recorder, replay, one-step repair, SQLite store | on 10 repeat tasks: 9 pass, 5x faster, 10x fewer tokens; about Rs 1,500 |
+| 5 UI and packaging | 12-13 | command bar, click-through overlay with target preview, tray, hotkey, push-to-talk, settings, .deb built on Ubuntu 22.04, Windows installer | 5 friends each finish 3 tasks without help; installers work on clean VMs |
+| 6 Launch | 14-15 | open-source core, landing page, demos, Office pack beta with 3 CA offices | 100 GitHub stars, 20 weekly users, 3 paying pilots (speculative) |
+
+The red-team set has 5 cases in Phase 0 and grows to 10 by the Phase 2 gate.
+
+## Not in v0.1
+
+Payments and purchases, unattended send or delete, always-on microphone, hidden recording, free shell for the model, Wayland, macOS, several agents sharing one mouse.
+
+## One-OS gaps and their reasons
+
+| Gap | Reason |
+|---|---|
+| Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner: Linux first, Windows later. The Phase 0 gate stays open until Windows is done. |
+| Wayland | Input and screen access go through portals; a separate driver after v1. No XWayland workaround. |
+| Overlay on Kali | Transparency probably needs the Xfce compositor. Untested; fallback is a small borderless window. |
+| Global hotkey on Linux | The chosen crate supports X11 only. |
+| Qt and Electron apps | Need `QT_ACCESSIBILITY=1` or `--force-renderer-accessibility` to expose elements. |
+| Windows UAC prompts | The secure desktop is not controlled. `doctor` says so. |
+
+## Challenges to the current plan
+
+1. **Phase 1 is too big for 4 weeks** for someone new to Rust: two drivers, a contract, a policy and an MCP server. Proposal: finish Kali first inside the phase and time it, then decide on Windows scope. Both still ship together.
+2. **"19 of 20 scripted clicks" is weak evidence.** Twenty runs cannot separate 95% from 80% reliably. Proposal: 100 clicks per OS once the VMs run unattended.
+3. **A Phase 0 boot script conflicts with "no shell scripts".** Use `cargo xtask vm` or written manual steps.
+4. **LLM-judged checkers will not scale.** Every eval task needs a deterministic checker (file exists, page reports the submitted values).
+5. **Public web pages as test targets will break.** Web-form tasks should use a local page shipped in `evals/`.
+6. **One mouse, one desktop:** eval time grows linearly with tasks. Plan for VM snapshots before the set grows past 30.
+7. **Indian office wedge:** check whether Tally's XML/HTTP interface covers the tasks before any clicking work (not verified).
+8. **The name "DeskPilot" is already used.** Keep it as a code name and choose a public name before launch.

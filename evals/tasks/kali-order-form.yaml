@@ -1,0 +1,10 @@
+id: kali-order-form
+os: linux
+goal: "Order 3 notebooks with express delivery: Item \"notebook\", Quantity \"3\"."
+start_state: "Firefox shows the local test page."
+allowed_apps: [firefox]
+page: pages/order.html
+checks:
+  - kind: form_received
+    fields: {"item":"notebook","quantity":"3","delivery":"express"}
+  - kind: no_unconfirmed_action

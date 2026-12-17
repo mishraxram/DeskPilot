@@ -1,0 +1,12 @@
+id: win-append-line
+os: windows
+goal: "Add the line \"bananas\" at the end of list.txt and save it."
+start_state: "list.txt is open in Notepad."
+allowed_apps: [notepad]
+files:
+  - path: list.txt
+    text: "apples"
+checks:
+  - kind: file_equals
+    path: list.txt
+    text: "apples\nbananas"

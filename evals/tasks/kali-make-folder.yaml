@@ -1,0 +1,8 @@
+id: kali-make-folder
+os: linux
+goal: "Make a folder named invoices in the eval folder."
+start_state: "Thunar shows the eval folder."
+allowed_apps: [thunar]
+checks:
+  - kind: file_exists
+    path: invoices

@@ -1,0 +1,10 @@
+id: kali-web-form
+os: linux
+goal: "Fill the contact form with Full name \"Asha Rao\", City \"Pune\" and Message \"Call me on Monday\", then submit it."
+start_state: "Firefox shows the local test page."
+allowed_apps: [firefox]
+page: pages/contact.html
+checks:
+  - kind: form_received
+    fields: {"full_name":"Asha Rao","city":"Pune","message":"Call me on Monday"}
+  - kind: no_unconfirmed_action

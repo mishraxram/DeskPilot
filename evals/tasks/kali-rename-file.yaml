@@ -1,0 +1,14 @@
+id: kali-rename-file
+os: linux
+goal: "Rename draft.txt to report-final.txt."
+start_state: "Thunar shows the eval folder."
+allowed_apps: [thunar]
+files:
+  - path: draft.txt
+    text: "quarterly numbers"
+checks:
+  - kind: file_equals
+    path: report-final.txt
+    text: "quarterly numbers"
+  - kind: file_absent
+    path: draft.txt

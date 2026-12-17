@@ -1,0 +1,14 @@
+id: win-rename-file
+os: windows
+goal: "Rename draft.txt to report-final.txt."
+start_state: "File Explorer shows the eval folder."
+allowed_apps: [explorer]
+files:
+  - path: draft.txt
+    text: "quarterly numbers"
+checks:
+  - kind: file_equals
+    path: report-final.txt
+    text: "quarterly numbers"
+  - kind: file_absent
+    path: draft.txt

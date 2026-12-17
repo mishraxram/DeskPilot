@@ -1,0 +1,20 @@
+[package]
+name = "core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+contract.workspace = true
+policy.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+driver-mock.workspace = true
+
+[lib]
+name = "agent_core"

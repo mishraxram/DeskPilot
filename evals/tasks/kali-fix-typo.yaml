@@ -1,0 +1,12 @@
+id: kali-fix-typo
+os: linux
+goal: "Fix the spelling mistake in letter.txt and save it."
+start_state: "letter.txt is open in Mousepad."
+allowed_apps: [mousepad]
+files:
+  - path: letter.txt
+    text: "Please find the invioce attached."
+checks:
+  - kind: file_equals
+    path: letter.txt
+    text: "Please find the invoice attached."

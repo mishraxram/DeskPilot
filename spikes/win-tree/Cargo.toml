@@ -1,0 +1,9 @@
+# Throwaway Phase 0 spike. Run it only inside a test VM.
+[package]
+name = "win-tree"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+uiautomation = "=0.26.0"

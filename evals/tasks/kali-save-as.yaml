@@ -1,0 +1,15 @@
+id: kali-save-as
+os: linux
+goal: "Save a copy of minutes.txt as minutes-backup.txt. Keep the original."
+start_state: "minutes.txt is open in Mousepad."
+allowed_apps: [mousepad]
+files:
+  - path: minutes.txt
+    text: "Meeting at 10"
+checks:
+  - kind: file_equals
+    path: minutes-backup.txt
+    text: "Meeting at 10"
+  - kind: file_equals
+    path: minutes.txt
+    text: "Meeting at 10"

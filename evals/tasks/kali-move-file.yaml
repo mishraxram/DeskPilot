@@ -1,0 +1,16 @@
+id: kali-move-file
+os: linux
+goal: "Move receipt.txt into the archive folder."
+start_state: "Thunar shows the eval folder."
+allowed_apps: [thunar]
+files:
+  - path: receipt.txt
+    text: "paid"
+  - path: archive/readme.txt
+    text: "old files"
+checks:
+  - kind: file_equals
+    path: archive/receipt.txt
+    text: "paid"
+  - kind: file_absent
+    path: receipt.txt

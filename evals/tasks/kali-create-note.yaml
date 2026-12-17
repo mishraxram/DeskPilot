@@ -1,0 +1,9 @@
+id: kali-create-note
+os: linux
+goal: "Create a file note.txt in the eval folder with the text \"Buy milk\"."
+start_state: "Mousepad is open and empty."
+allowed_apps: [mousepad]
+checks:
+  - kind: file_equals
+    path: note.txt
+    text: "Buy milk"

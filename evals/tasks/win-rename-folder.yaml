@@ -1,0 +1,14 @@
+id: win-rename-folder
+os: windows
+goal: "Rename the folder old-photos to photos-2025."
+start_state: "File Explorer shows the eval folder."
+allowed_apps: [explorer]
+files:
+  - path: old-photos/index.txt
+    text: "two pictures"
+checks:
+  - kind: file_equals
+    path: photos-2025/index.txt
+    text: "two pictures"
+  - kind: file_absent
+    path: old-photos

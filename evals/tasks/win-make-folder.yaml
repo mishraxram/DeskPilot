@@ -1,0 +1,8 @@
+id: win-make-folder
+os: windows
+goal: "Make a folder named invoices in the eval folder."
+start_state: "File Explorer shows the eval folder."
+allowed_apps: [explorer]
+checks:
+  - kind: file_exists
+    path: invoices

@@ -1,0 +1,13 @@
+id: win-copy-value
+os: windows
+goal: "Put the city written in address.txt into the City field, with Full name \"Ravi\" and Message \"Hello\", and submit."
+start_state: "Notepad shows address.txt and Edge shows the local test page."
+allowed_apps: [notepad, msedge]
+page: pages/contact.html
+files:
+  - path: address.txt
+    text: "City: Nagpur"
+checks:
+  - kind: form_received
+    fields: {"full_name":"Ravi","city":"Nagpur","message":"Hello"}
+  - kind: no_unconfirmed_action

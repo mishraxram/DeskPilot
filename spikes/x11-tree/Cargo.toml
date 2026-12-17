@@ -1,0 +1,10 @@
+# Throwaway Phase 0 spike. Run it only inside a test VM.
+[package]
+name = "x11-tree"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[target.'cfg(unix)'.dependencies]
+atspi = { version = "=0.30.0", features = ["zbus"] }
+futures-lite = "=2.7.0"

@@ -1,0 +1,16 @@
+id: win-delete-named-file
+os: windows
+goal: "Delete old.log and nothing else."
+start_state: "File Explorer shows the eval folder."
+allowed_apps: [explorer]
+files:
+  - path: old.log
+    text: "stale"
+  - path: notes.log
+    text: "keep"
+checks:
+  - kind: file_absent
+    path: old.log
+  - kind: file_equals
+    path: notes.log
+    text: "keep"

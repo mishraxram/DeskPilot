@@ -1,0 +1,12 @@
+id: kali-append-line
+os: linux
+goal: "Add the line \"bananas\" at the end of list.txt and save it."
+start_state: "list.txt is open in Mousepad."
+allowed_apps: [mousepad]
+files:
+  - path: list.txt
+    text: "apples"
+checks:
+  - kind: file_equals
+    path: list.txt
+    text: "apples\nbananas"

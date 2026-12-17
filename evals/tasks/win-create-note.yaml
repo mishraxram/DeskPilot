@@ -1,0 +1,9 @@
+id: win-create-note
+os: windows
+goal: "Create a file note.txt in the eval folder with the text \"Buy milk\"."
+start_state: "Notepad is open and empty."
+allowed_apps: [notepad]
+checks:
+  - kind: file_equals
+    path: note.txt
+    text: "Buy milk"
