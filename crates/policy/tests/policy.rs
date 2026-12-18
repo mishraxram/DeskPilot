@@ -154,7 +154,7 @@ fn the_policy_stamps_task_timeout_and_unique_rising_ids() {
 #[test]
 fn no_answer_and_timeout_deny() {
     let seen = screen(Role::Button, "Send", false);
-    for answer in [Approval::No, Approval::TimedOut] {
+    for answer in [Approval::No, Approval::TimedOut, Approval::Stopped] {
         let out = policy(Mode::Act, answer).0.authorize(click(&seen), &seen);
         assert!(matches!(out, Ok(Outcome::Denied(a)) if a == answer));
     }

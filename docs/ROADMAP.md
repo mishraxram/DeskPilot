@@ -34,7 +34,6 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Notification in screenshots | No crate takes screenshots yet. The vision fallback must mask or wait out the ACTING notification before any capture reaches a model. The Windows banner asks to be left out of captures (held for a GDI capture in the VM; DXGI and Windows Graphics Capture not tested), and only logs when Windows refuses, so the screenshot tier must mask the overlay itself. |
 | Pause may refuse a just-approved step | Seen once in 8 Kali VM trials, cause not proven (`benchmarks.md`): the monitor may count the approval's Enter after the input count is taken. Any grace window loosens the pause gate, so the owner decides. |
 | Pause that lasts | User input cancels only the action in flight. The next proposal still prompts in Review, and a navigation step still auto-runs in Act (the daemon offers only Dry Run and Review today). Needed before Act mode ships. |
-| Audit tells Esc Esc from "no" | A prompt ended by Esc Esc is logged as decision "No". Needs its own decision value before Phase 1 closes. |
 | Arrow keys, non Latin-1 `PressKey` on X11 | Rejected as malformed. Add when a task needs them. |
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |
 | `TypeText` on X11 | Replaces the whole field through AT-SPI `EditableText`; no insert at cursor. |

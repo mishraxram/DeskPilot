@@ -220,6 +220,12 @@ fn action(timeout: Duration) -> Action {
 
 /// Ask after typing `early`, then answer with `late` once the prompt is up.
 fn ask(early: &[&str], late: Option<&'static str>) -> Approval {
+    ask_then(early, late, false)
+}
+
+/// Like `ask`; with `esc_esc` the stop is raised while the prompt is up.
+fn ask_then(early: &[&str], late: Option<&'static str>, esc_esc: bool) -> Approval {
+    let safety = Safety::default();
     let (send, lines) = mpsc::channel();
     for line in early {
         send.send(line.to_string()).unwrap();
@@ -227,8 +233,9 @@ fn ask(early: &[&str], late: Option<&'static str>) -> Approval {
     let screen = Screen {
         send: send.clone(),
         late,
+        esc_esc: esc_esc.then(|| safety.clone()),
     };
-    let mut approver = TerminalApprover::new(lines, screen);
+    let mut approver = TerminalApprover::new(lines, screen, safety);
     approver.ask(&action(Duration::from_millis(50)))
 }
 
@@ -236,12 +243,17 @@ fn ask(early: &[&str], late: Option<&'static str>) -> Approval {
 struct Screen {
     send: Sender<String>,
     late: Option<&'static str>,
+    esc_esc: Option<Safety>,
 }
 impl std::io::Write for Screen {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
+        // Same order as the driver monitor: raise the stop, then end the prompt.
+        if let Some(safety) = self.esc_esc.take() {
+            safety.stop();
+        }
         if let Some(line) = self.late.take() {
             self.send.send(line.to_string()).unwrap();
         }
@@ -257,6 +269,21 @@ fn only_an_exact_yes_typed_after_the_prompt_approves() {
     }
     // Typed before the question: thrown away.
     assert_eq!(ask(&["yes"], None), Approval::TimedOut);
+}
+
+#[test]
+fn a_prompt_ended_by_esc_esc_is_not_a_no() {
+    assert_eq!(ask_then(&[], Some("stop"), true), Approval::Stopped);
+    // A stop beats a late "no answer" too.
+    assert_eq!(ask_then(&[], None, true), Approval::Stopped);
+    // The user typing "stop" is still only a no.
+    assert_eq!(ask(&[], Some("stop")), Approval::No);
+
+    let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Stopped);
+    let seen = observe(&mut d);
+    let (state, detail) = status(d.handle(type_text(seen)));
+    assert_eq!(state, "not_run");
+    assert_eq!(detail, "stopped by Esc Esc or a lost input monitor");
 }
 
 #[test]

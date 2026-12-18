@@ -59,7 +59,9 @@ mod daemon {
                 }
             }
         });
-        let approver = TerminalApprover::new(lines, std::io::stdout());
+        // One value: the driver's monitor raises it, the policy and approvals read it.
+        let safety = Safety::default();
+        let approver = TerminalApprover::new(lines, std::io::stdout(), safety.clone());
         let approver = Audited::new(Box::new(approver), audit.try_clone()?);
         let mode = match args.mode {
             CliMode::DryRun => Mode::DryRun,
@@ -69,8 +71,6 @@ mod daemon {
         let timeout = Duration::from_secs(args.timeout_secs);
         // Old ids from an earlier run must not be accepted as this one's.
         let task = TaskId(u64::from(std::process::id()));
-        // One value: the driver's monitor raises it, the policy and approvals read it.
-        let safety = Safety::default();
         let policy = Policy::new(mode, scope, Box::new(approver), task, timeout);
         let policy = policy.guarded(safety.clone());
 
