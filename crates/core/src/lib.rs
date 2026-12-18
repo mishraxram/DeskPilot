@@ -1,12 +1,20 @@
-//! The smallest agent loop: observe, check, act, verify. Never retries.
+//! The smallest agent loop: observe, check, act, verify. An action is never
+//! repeated; only the screen is read again, for a short time.
 
 mod audit;
+
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 pub use audit::AuditLog;
 
 use contract::{Action, Expectation, Observation, Reject};
 use policy::{Driver, DriverError, Outcome, Policy, Proposal};
 use thiserror::Error;
+
+// shortcut: fixed settle window, make it per app or configurable when a slower app needs longer.
+const SETTLE: Duration = Duration::from_secs(2);
+const SETTLE_POLL: Duration = Duration::from_millis(100);
 
 /// Why a step failed.
 #[derive(Debug, Error)]
@@ -61,10 +69,33 @@ pub fn step_on(
         other => return Ok(StepResult::NotRun(Box::new(other))),
     };
     driver.act(&approved)?;
-    let after = driver
-        .observe(policy.scope())
-        .map_err(StepError::AfterAction)?;
-    verdict(approved.action(), seen, &after)
+    settle(driver, policy, approved.action(), seen)
+}
+
+/// Read the screen until it shows the result or the settle window ends: apps
+/// repaint and update their accessibility tree a moment after the action.
+fn settle(
+    driver: &mut dyn Driver,
+    policy: &Policy,
+    action: &Action,
+    before: &Observation,
+) -> Result<StepResult, StepError> {
+    let deadline = Instant::now() + SETTLE.min(action.timeout);
+    loop {
+        // After a stop the screen is not read, not even once.
+        if policy.is_stopped() {
+            return Err(StepError::AfterAction(Reject::Stopped.into()));
+        }
+        let result = match driver.observe(policy.scope()) {
+            Ok(after) => verdict(action, before, &after),
+            Err(error) => Err(StepError::AfterAction(error)),
+        };
+        let early = matches!(result, Err(StepError::AfterAction(_) | StepError::Failed));
+        if !early || Instant::now() >= deadline {
+            return result;
+        }
+        sleep(SETTLE_POLL);
+    }
 }
 
 /// Judge the screen after an action: verified, failed or unknown.
