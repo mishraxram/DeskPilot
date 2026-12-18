@@ -1,5 +1,9 @@
 //! The smallest agent loop: observe, check, act, verify. Never retries.
 
+mod audit;
+
+pub use audit::AuditLog;
+
 use contract::{Action, Expectation, Observation, Reject};
 use policy::{Driver, DriverError, Outcome, Policy, Proposal};
 use thiserror::Error;
@@ -16,9 +20,12 @@ pub enum StepError {
     /// The action ran, then the screen could not be read. Do not repeat it.
     #[error("action ran but could not be verified: {0}")]
     AfterAction(DriverError),
-    /// The action ran but the screen does not show the expected result.
+    /// The action ran and the screen does not show the expected result.
     #[error("expected result not seen")]
-    NotVerified,
+    Failed,
+    /// The action ran, but the screen cannot prove whether it worked.
+    #[error("action ran, result unknown")]
+    Unknown,
 }
 
 /// How a step ended without an error.
@@ -37,7 +44,19 @@ pub fn step(
     propose: impl FnOnce(&Observation) -> Proposal,
 ) -> Result<StepResult, StepError> {
     let seen = driver.observe(policy.scope())?;
-    let approved = match policy.authorize(propose(&seen), &seen)? {
+    let proposal = propose(&seen);
+    step_on(driver, policy, &seen, proposal)
+}
+
+/// Run one step on an observation the caller already holds, as a remote
+/// client does: it read the screen earlier and now names an element on it.
+pub fn step_on(
+    driver: &mut dyn Driver,
+    policy: &mut Policy,
+    seen: &Observation,
+    proposal: Proposal,
+) -> Result<StepResult, StepError> {
+    let approved = match policy.authorize(proposal, seen)? {
         Outcome::Run(approved) => approved,
         other => return Ok(StepResult::NotRun(Box::new(other))),
     };
@@ -45,14 +64,26 @@ pub fn step(
     let after = driver
         .observe(policy.scope())
         .map_err(StepError::AfterAction)?;
-    let action = approved.action();
-    // A result that was already there proves nothing about this action.
+    verdict(approved.action(), seen, &after)
+}
+
+/// Judge the screen after an action: verified, failed or unknown.
+fn verdict(
+    action: &Action,
+    before: &Observation,
+    after: &Observation,
+) -> Result<StepResult, StepError> {
     // A cut list may have hidden the result, except for the target's own value.
-    let unknown = seen.truncated && !matches!(action.expect, Expectation::TargetValue(_));
-    if !unknown && !holds(action, &seen) && holds(action, &after) {
+    let hidden = before.truncated && !matches!(action.expect, Expectation::TargetValue(_));
+    // A result that was already there proves nothing about this action.
+    if after.window.app != action.window.app || hidden || holds(action, before) {
+        Err(StepError::Unknown)
+    } else if holds(action, after) {
         Ok(StepResult::Verified)
+    } else if after.truncated {
+        Err(StepError::Unknown)
     } else {
-        Err(StepError::NotVerified)
+        Err(StepError::Failed)
     }
 }
 

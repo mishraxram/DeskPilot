@@ -2,7 +2,7 @@
 
 mod common;
 
-use agent_core::{StepError, StepResult, step};
+use agent_core::{StepError, StepResult, step, step_on};
 use common::{approve, click_send, element, mock, policy, scope, type_to};
 use contract::*;
 use driver_mock::MockDriver;
@@ -30,7 +30,7 @@ fn default_mode_performs_nothing() {
 fn missing_result_is_an_error_after_one_try() {
     let mut driver = mock();
     let result = step(&mut driver, &mut policy(Mode::Act), click_send);
-    assert!(matches!(result, Err(StepError::NotVerified)));
+    assert!(matches!(result, Err(StepError::Failed)), "{result:?}");
     assert_eq!(driver.performed.len(), 1);
 }
 
@@ -47,7 +47,7 @@ fn a_result_that_was_already_there_is_not_verified() {
     let mut driver = mock();
     driver.elements.push(element(3, Role::Unknown, "Sent"));
     let result = step(&mut driver, &mut policy(Mode::Act), click_send);
-    assert!(matches!(result, Err(StepError::NotVerified)), "{result:?}");
+    assert!(matches!(result, Err(StepError::Unknown)), "{result:?}");
 }
 
 /// The window is read once, then reading fails.
@@ -109,5 +109,31 @@ impl Driver for CutList {
 fn a_cut_list_before_acting_cannot_prove_a_new_result() {
     let mut driver = CutList(mock(), 0);
     let result = step(&mut driver, &mut policy(Mode::Act), click_send);
-    assert!(matches!(result, Err(StepError::NotVerified)), "{result:?}");
+    assert!(matches!(result, Err(StepError::Unknown)), "{result:?}");
+}
+
+#[test]
+fn a_step_runs_on_the_observation_the_caller_holds() {
+    let mut driver = mock();
+    let seen = driver.observe(&scope()).unwrap();
+    let proposal = type_to(&seen);
+    let result = step_on(&mut driver, &mut policy(Mode::Act), &seen, proposal);
+    assert!(matches!(result, Ok(StepResult::Verified)), "{result:?}");
+}
+
+#[test]
+fn a_held_observation_that_was_replaced_is_refused() {
+    let mut driver = mock();
+    let old = driver.observe(&scope()).unwrap();
+    driver.observe(&scope()).unwrap();
+    let proposal = click_send(&old);
+    let result = step_on(&mut driver, &mut policy(Mode::Act), &old, proposal);
+    assert!(
+        matches!(
+            result,
+            Err(StepError::Driver(DriverError::Rejected(Reject::Stale)))
+        ),
+        "{result:?}"
+    );
+    assert!(driver.performed.is_empty());
 }
