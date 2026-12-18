@@ -180,6 +180,24 @@ fn an_app_outside_the_scope_is_never_read() {
 }
 
 #[test]
+fn an_out_of_scope_error_lists_only_apps_that_can_be_used() {
+    let scope = AppScope {
+        apps: vec!["mousepad".into(), "xterm".into()],
+    };
+    let approver = Box::new(Always(Approval::Yes));
+    let timeout = Duration::from_secs(5);
+    let policy = Policy::new(Mode::Review, scope, approver, TaskId(1), timeout);
+    let mut d = Daemon::new(Box::new(mock("mousepad")), policy, Vec::new());
+    let reply = d.handle(Request::Observe {
+        app: "keepassxc".into(),
+    });
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}");
+    };
+    assert_eq!(message, "app is out of scope; allowed apps: mousepad");
+}
+
+#[test]
 fn press_key_needs_a_focused_element() {
     let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Yes);
     let observation_id = observe(&mut d);

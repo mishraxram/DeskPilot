@@ -51,7 +51,16 @@ impl<W: Write> Daemon<W> {
             return Err(Reject::Stopped.to_string());
         }
         if !self.policy.scope().allows(&app) {
-            return Err(Reject::OutOfScope.to_string());
+            // The client cannot list apps, so a wrong name is how it learns them.
+            let scope = self.policy.scope();
+            let names = scope.apps.iter().map(String::as_str);
+            let apps: Vec<&str> = names.filter(|a| scope.allows(a)).collect();
+            let apps = if apps.is_empty() {
+                "none".into()
+            } else {
+                apps.join(", ")
+            };
+            return Err(format!("{}; allowed apps: {apps}", Reject::OutOfScope));
         }
         let wanted = AppScope { apps: vec![app] };
         let seen = self
