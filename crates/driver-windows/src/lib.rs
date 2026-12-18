@@ -23,6 +23,8 @@ mod overlay;
 #[cfg(windows)]
 mod pipe;
 #[cfg(windows)]
+mod pipe_io;
+#[cfg(windows)]
 mod walk;
 #[cfg(windows)]
 mod window;
@@ -33,6 +35,8 @@ pub use driver::WindowsDriver;
 pub use overlay::acting_banner;
 #[cfg(windows)]
 pub use pipe::Pipe;
+#[cfg(windows)]
+pub use pipe_io::PipeClient;
 
 /// Wraps any operating system error.
 #[cfg(windows)]
