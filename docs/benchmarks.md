@@ -324,3 +324,18 @@ Refused in run 3: repeated action id (`Duplicate`), old observation (`Stale`), w
 Setup: Firefox must be started with accessibility on (`org.a11y.Status IsEnabled` true and
 `GNOME_ACCESSIBILITY=1`). Known issue: `observe` can fail for a moment right after a tab switch, until
 AT-SPI reports the new title. Not run on Windows yet.
+
+## 2026-12-18: approval timeout denies, Kali X11 VM
+
+No model. A scripted MCP client asked `deskpilotd --mode review --app mousepad
+--timeout-secs 5` to type into Mousepad. Its stdin stayed open and nobody answered.
+One run, `deskpilotd` sha256 `5faa625060af156a…`.
+
+| check | result |
+|---|---|
+| reply | after 5.0 s: `not_run`, "no answer from the user in time" |
+| text on screen afterwards | absent; file unchanged |
+| audit log | proposal, decision `TimedOut`, result `not_run`; typed text stored only as a length (15); mode 600 |
+
+An earlier attempt was thrown away: a daemon left over from a previous attempt still
+held the socket, so the new one never started.
