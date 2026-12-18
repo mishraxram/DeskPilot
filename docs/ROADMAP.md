@@ -24,12 +24,12 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 
 | Gap | Reason |
 |---|---|
-| Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner: Linux first, Windows later. The Phase 0 gate stays open until Windows is done. |
-| `driver-windows` observe (Phase 1) | Phase 1 started on Kali 2026-12-17 while the Windows VM is deferred. Needed before Phase 1 closes; `driver-x11` observe ships ahead of it. |
-| `path` and `bounds` on Windows | The fields exist and `driver-x11` fills them. `driver-windows` must fill both when written. |
+| Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner, started 2026-12-18: the VM runs and the UIA tree spike passed. The overlay spike and the 15 Windows tasks have not run on Windows, so the Phase 0 gate stays open. |
+| Store apps on Windows | `driver-windows` refuses every `applicationframehost.exe` window, because it cannot yet tell which app is inside. |
+| Unlabelled OTP or PIN | Neither driver detects one by value; only card numbers are caught that way. Password and secret-named fields are redacted. |
 | `deskpilotd` and `deskpilot mcp` on Windows | They talk over a Unix socket. Windows needs a named pipe limited to the current user. Needed before Phase 1 closes. |
-| `act` on Windows | `driver-x11` has `act`; `driver-windows` is not written yet. Needed before Phase 1 closes. |
-| ACTING indicator on Windows | The banner is portable (`cli::Indicated`), but the desktop notification is D-Bus only, and there is no Windows driver or daemon to wrap. Needed before Phase 1 closes. |
+| `act` on Windows | `driver-x11` has `act`; `driver-windows` returns an error. Needed before Phase 1 closes. |
+| ACTING indicator on Windows | The banner is portable (`cli::Indicated`), but the desktop notification is D-Bus only, and there is no Windows `act` or daemon to wrap. Needed before Phase 1 closes. |
 | Notification in screenshots | No crate takes screenshots yet. The vision fallback must mask or wait out the ACTING notification before any capture reaches a model. |
 | Esc-Esc and pause on user input on Windows | `driver-x11` has the input monitor (XInput2). `driver-windows` needs low-level hooks. Needed before Phase 1 closes. |
 | Pause may refuse a just-approved step | Seen once in 8 Kali VM trials, cause not proven (`benchmarks.md`): the monitor may count the approval's Enter after the input count is taken. Any grace window loosens the pause gate, so the owner decides. |
@@ -39,8 +39,8 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |
 | `TypeText` on X11 | Replaces the whole field through AT-SPI `EditableText`; no insert at cursor. |
 | Files in Thunar icon view | Not exposed over AT-SPI (`benchmarks.md`). Use list view or the file system. |
-| `deskpilot doctor` on Windows | It only reports that the Windows driver is not built (a blocker) and that UAC prompts are not controlled. Real checks come with `driver-windows`. |
-| Windows release binaries | `release.yml` builds Linux only: there is no Windows driver yet, so a Windows binary would do nothing useful. Add the Windows job with `driver-windows`. |
+| `deskpilot doctor` on Windows | It only reports that the Windows driver can read but not act (a blocker) and that UAC prompts are not controlled. Real checks are not written yet. |
+| Windows release binaries | `release.yml` builds Linux only: the Windows driver cannot act and there is no Windows daemon, so a Windows binary would do nothing useful. Add the Windows job with `act`. |
 | Wayland | Input and screen access go through portals; a separate driver after v1. No XWayland workaround. |
 | Overlay on Kali | Transparency probably needs the Xfce compositor. Untested; fallback is a small borderless window. |
 | Global hotkey on Linux | The chosen crate supports X11 only. |

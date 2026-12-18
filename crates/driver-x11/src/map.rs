@@ -3,18 +3,6 @@
 use atspi::{Role as AtRole, State, StateSet};
 use contract::{Rect, Role};
 
-/// Words in a field name that mean its text must never be read.
-const SECRET_WORDS: [&str; 8] = [
-    "password",
-    "passcode",
-    "passphrase",
-    "otp",
-    "pin",
-    "cvv",
-    "cvc",
-    "card number",
-];
-
 /// The contract role of a node, or None when the node is not something to show.
 pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
     if !states.contains(State::Showing) {
@@ -60,13 +48,7 @@ pub(crate) fn is_secret(role: AtRole, name: &str) -> bool {
     if role == AtRole::PasswordText {
         return true;
     }
-    let name = name.to_lowercase();
-    // Whole words only, so "pin" does not match "Spinner".
-    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).collect();
-    let spaced = format!(" {} ", words.join(" "));
-    SECRET_WORDS
-        .iter()
-        .any(|word| spaced.contains(&format!(" {word} ")))
+    contract::is_secret_name(name)
 }
 
 #[cfg(test)]

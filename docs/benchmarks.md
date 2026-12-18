@@ -198,3 +198,19 @@ timings are recorded. Commit: the one that adds this section.
 Also seen: while Mousepad showed its "restore previous session" dialog, `observe` failed with
 `mousepad has no accessible window matching the active one`. After the dialog was answered it
 worked. The cause was not investigated.
+
+## 2026-12-18: driver-windows observe, Windows 11 VM
+
+Windows 11 Enterprise LTSC Evaluation build 26100.1742, QEMU/KVM, 6 vCPU, 6 GB, 1280x800, 100% scaling,
+no network, no model. Release build cross-compiled with the GNU target.
+
+| Task | Runs | Result | p50 | p95 |
+|---|---|---|---|---|
+| `win_observe`, classic Notepad | 10 | 16 elements, not truncated; typed text read back | 22.97 ms | 109.09 ms |
+| `win-tree` spike, Notepad | 10 | 10 of 10, 12 elements, 6 buttons | 3.372 ms | 3.537 ms |
+
+Secret fields, one run on an HTA page (64.1 ms, 10 elements): the user name was visible; the password, an
+unlabelled card number and the OTP field had no value. The first run leaked the unlabelled card number;
+the value check (Luhn) was added and the run repeated. `cmd.exe` as target, or in front of the target,
+was refused with `OutOfScope`. Not checked: other scaling levels. Notepad's status bar text was not in
+the result, cause not investigated.

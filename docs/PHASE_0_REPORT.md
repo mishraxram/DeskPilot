@@ -1,13 +1,13 @@
 # Phase 0 report (2026-12-17)
 
-**Status: gate not met. Linux work is done; Windows is deferred by the owner. Phase 0 stays open and is not tagged.**
+**Status: gate not met. Linux work is done; Windows is partly done (VM and tree spike, 2026-12-18). Phase 0 stays open and is not tagged.**
 
 ## Gate
 
 | Gate item | State |
 |---|---|
-| Both VMs start with a documented step | Kali: yes (`docs/VM_AND_SPIKES.md`). Windows: no, not installed. |
-| Both spikes read a real app's buttons | Kali: yes. Windows: not run (cross-compiles only). |
+| Both VMs start with a documented step | Kali: yes (`docs/VM_AND_SPIKES.md`). Windows: yes, Windows 11 (`docs/VM_AND_SPIKES.md`). |
+| Both spikes read a real app's buttons | Kali: yes. Windows: yes, classic Notepad, 10 of 10 runs (`docs/benchmarks.md`). |
 | 30 tasks run and fail cleanly | 15 Linux tasks fail cleanly against an empty agent. The 15 Windows tasks were only checked on the Linux host. |
 | CI green on windows-latest and ubuntu-latest | Yes, run 50110240293 on commit c55e5ca: ubuntu-latest 37 tests, windows-latest 36 tests, 0 failed. CI is not proof that a desktop works. |
 
@@ -32,6 +32,7 @@ Cargo workspace (`crates/`, `xtask/`), 30 tasks in `evals/tasks/`, spikes, CI wo
 
 - Kali VM: default password not changed, no `clean` snapshot.
 - virtio-win checksum not compared. Windows ISO hash not verified against the publisher.
+- The Windows VM has a `clean` snapshot, a local admin with a blank password and no network. Keep it offline.
 
 ## Top 5 risks
 

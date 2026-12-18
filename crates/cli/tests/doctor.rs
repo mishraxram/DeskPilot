@@ -107,7 +107,7 @@ fn no_notifier_or_daemon_only_warns() {
 }
 
 #[test]
-fn windows_says_there_is_no_driver_and_that_uac_is_off_limits() {
+fn windows_says_the_driver_cannot_act_and_that_uac_is_off_limits() {
     let report = report(&Facts {
         os: "windows".into(),
         ..Facts::default()

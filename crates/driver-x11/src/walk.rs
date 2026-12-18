@@ -144,11 +144,15 @@ async fn visit(
         }
     };
     let (value, found) = zip(value, extents(bus, &node)).await;
+    // An unlabelled card field is only recognisable by what is in it.
+    let value = value?;
+    let secret = secret || value.as_deref().is_some_and(contract::is_secret_value);
+    let value = value.filter(|_| !secret);
     let element = Element {
         id: ElementId(id as u32),
         role,
         name,
-        value: value?,
+        value,
         path: path.clone(),
         // A node without a box is still listed, and its children still read.
         bounds: found.ok().and_then(map::bounds),

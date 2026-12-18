@@ -7,3 +7,17 @@ publish = false
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+contract.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+contract.workspace = true
+policy.workspace = true
+uiautomation = { version = "=0.26.0", features = ["pattern"] }
+windows = { version = "=0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
