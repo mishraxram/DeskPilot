@@ -47,6 +47,9 @@ impl<W: Write> Daemon<W> {
 
     fn observe(&mut self, app: String) -> Result<Response, String> {
         self.held = None;
+        if self.policy.is_stopped() {
+            return Err(Reject::Stopped.to_string());
+        }
         if !self.policy.scope().allows(&app) {
             return Err(Reject::OutOfScope.to_string());
         }
