@@ -10,8 +10,8 @@ Cells are `detected / tested`. "Detected" = what `deskpilot doctor` reports. It 
 |---|---|---|---|---|---|
 | Session and OS detection (doctor) | plan / no | plan / no | yes / no | yes / no | yes / no |
 | observe (accessibility tree) | plan / no | plan / yes | plan / yes | plan / no | unsup / no |
-| click_element | plan / no | plan / driver only | plan / yes | plan / no | unsup / no |
-| type_text, press_key | plan / no | plan / driver only (key: Tab) | plan / type yes, key no | plan / no | unsup / no |
+| click_element | plan / no | plan / yes (driver, VM) | plan / yes | plan / no | unsup / no |
+| type_text, press_key | plan / no | plan / yes (driver, VM; key: Tab) | plan / type yes, key no | plan / no | unsup / no |
 | Stale and wrong-window reject | plan / no | plan / stale yes, window no | plan / window yes, stale no | plan / no | unsup / no |
 | Acting indicator | plan / no | plan / no | plan / notification yes, banner log only | plan / no | unsup / no |
 | Terminal approval | plan / no | plan / no | plan / yes | plan / no | unsup / no |
