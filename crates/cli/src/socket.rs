@@ -52,7 +52,12 @@ fn answer<W: Write>(mut stream: UnixStream, daemon: &mut Daemon<W>) -> io::Resul
     // A silent client must not block the others for ever.
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    let response = match read_request(BufReader::new(&stream)) {
+    let mut reader = BufReader::new(&stream);
+    // A client that hangs up unasked, such as `doctor`'s probe, is not an error.
+    if reader.fill_buf()?.is_empty() {
+        return Ok(());
+    }
+    let response = match read_request(reader) {
         Ok(request) => daemon.handle(request),
         Err(message) => Response::Error { message },
     };
