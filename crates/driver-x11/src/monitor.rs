@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use policy::{DriverError, Safety};
+use policy::{DoubleEsc, DriverError, Safety};
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xinput::{ConnectionExt as _, EventMask, XIEventMask};
@@ -14,31 +14,9 @@ use x11rb::rust_connection::RustConnection;
 
 use crate::{keys, os};
 
-/// The longest gap between the two Esc presses, in X server milliseconds.
-const DOUBLE_ESC_MS: u32 = 1000;
 /// XInput's id for "every master device".
 const ALL_MASTERS: u16 = 1;
 const ESCAPE: u32 = 0xff1b;
-
-/// Tells when Esc was pressed twice with no other key between.
-#[derive(Default)]
-struct DoubleEsc {
-    first: Option<u32>,
-}
-
-impl DoubleEsc {
-    fn key(&mut self, escape: bool, time: u32) -> bool {
-        if !escape {
-            self.first = None;
-            return false;
-        }
-        let twice = self
-            .first
-            .is_some_and(|first| time.wrapping_sub(first) <= DOUBLE_ESC_MS);
-        self.first = (!twice).then_some(time);
-        twice
-    }
-}
 
 /// XTEST devices carry injected input: our own, and other automation tools'.
 fn is_injected(name: &[u8]) -> bool {
@@ -131,31 +109,6 @@ fn escape_code(connection: &RustConnection) -> Result<u8, DriverError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn two_quick_escapes_stop() {
-        let mut esc = DoubleEsc::default();
-        assert!(!esc.key(true, 100));
-        assert!(esc.key(true, 100 + DOUBLE_ESC_MS));
-        // The pair is used up.
-        assert!(!esc.key(true, 1200));
-    }
-
-    #[test]
-    fn slow_or_interrupted_escapes_do_not() {
-        let mut esc = DoubleEsc::default();
-        assert!(!esc.key(true, 100));
-        assert!(!esc.key(true, 101 + DOUBLE_ESC_MS));
-        assert!(!esc.key(false, 1200));
-        assert!(!esc.key(true, 1300));
-    }
-
-    #[test]
-    fn the_server_clock_may_wrap() {
-        let mut esc = DoubleEsc::default();
-        assert!(!esc.key(true, u32::MAX - 10));
-        assert!(esc.key(true, 20));
-    }
 
     #[test]
     fn only_xtest_devices_count_as_injected() {
