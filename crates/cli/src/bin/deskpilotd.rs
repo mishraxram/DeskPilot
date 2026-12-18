@@ -21,7 +21,7 @@ mod daemon {
 
     use anyhow::Context;
     use clap::{Parser, ValueEnum};
-    use cli::{Audited, Daemon, TerminalApprover};
+    use cli::{Audited, Daemon, Indicated, TerminalApprover, desktop_notify};
     use contract::{AppScope, TaskId};
     use policy::{Mode, Policy, Safety};
 
@@ -85,6 +85,7 @@ mod daemon {
             println!("\nstopped by Esc Esc: restart deskpilotd to go on");
             let _ = stopped.send("stop".to_owned());
         })?;
+        let driver = Indicated::new(Box::new(driver), std::io::stdout(), desktop_notify());
         let mut daemon = Daemon::new(Box::new(driver), policy, audit);
         println!("listening on {}", socket.display());
         cli::serve(listener, &mut daemon);

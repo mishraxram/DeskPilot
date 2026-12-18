@@ -374,6 +374,7 @@ dependencies = [
  "mcp",
  "policy",
  "serde_json",
+ "zbus",
 ]
 
 [[package]]
