@@ -255,3 +255,21 @@ Windows 11 Enterprise LTSC Eval 26100.1742 VM, 100% scaling, no network, no mode
 
 Run 1 banner poll counted 0: the test script passed a null title as an empty string. Run 2 is the valid banner check.
 Not checked: pipe access from another user account, click-through, DPI other than 100%, multi-monitor, capture exclusion, `type_text` and `press_key` through the daemon, Esc Esc through the daemon, apps other than the HTA page.
+
+## 2026-12-18: Windows 11 VM, banner, pipe and daemon follow-up
+
+Same VM image (Windows 11 Enterprise LTSC Eval 26100.1742, 1280x800, no network, no model). Release cross build of branch `windows-fixes`. Target: the HTA page under `mshta.exe`, review mode. One run per row. Claude typed approvals and Esc Esc through QEMU keyboard input, so no human gate is proven.
+
+| Check | Result |
+|---|---|
+| click_element, press_key (Tab), type_text through the daemon, 100% scaling | all `verified`; audit has proposal, decision, result; typed text logged only as a character count |
+| the same three at 125% scaling (AppliedDPI 120) | all `verified` |
+| Esc Esc during an approval prompt, 100% and 125% | step `not_run`, later click refused. At 100%: next observe said the daemon was stopped and must be restarted |
+| second local account holds the pipe name first | client refuses the owner and sends 0 bytes |
+| second local account opens the daemon's pipe | access denied |
+| client that sends nothing | dropped after 5024 ms; the daemon answers the next request |
+| mouse click under the ACTING banner (injected inside the VM, not a physical mouse) | reached the window below; banner stayed visible |
+| screen capture inside the VM (GDI BitBlt with CAPTUREBLT) | banner absent, a control layered window present; the QEMU screendump at the same time shows the banner |
+| banner at 125% | visible and readable in a screendump; its height stays 40 physical pixels |
+
+Not checked: multi-monitor (Windows saw one screen in this VM), other capture APIs (DXGI duplication, Windows Graphics Capture), an elevated daemon with a normal client, a real banner-window failure, pause on user input, apps other than the HTA page.
