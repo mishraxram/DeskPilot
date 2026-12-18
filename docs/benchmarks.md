@@ -239,3 +239,19 @@ Approvals were piped `yes` by the test harness, so this run proves no human gate
 
 In the first run the mouse and Esc input was sent too late, so cases 7 and 8 returned `Ok`; the second run is the one in the table.
 Not checked: `WindowChanged`, held-key release after Esc Esc, keys other than Tab, apps other than the HTA page.
+
+## 2026-12-18: daemon, MCP and ACTING banner, Windows 11 VM
+
+Windows 11 Enterprise LTSC Eval 26100.1742 VM, 100% scaling, no network, no model. Release cross build of commit `143b716`. Target: an HTA page under `mshta.exe`, review mode. Two runs. Approval typed into the daemon console through the VM keyboard.
+
+| Check | Result |
+|---|---|
+| observe, then click_element on a button, through `deskpilotd` and `deskpilot mcp` over `\\.\pipe\deskpilot-<user>` | `verified` |
+| audit JSONL | proposal, decision `Yes`, result |
+| decision to result | 164 ms run 1, 104 ms run 2 |
+| pipe DACL (read back) | protected, one ACE: full access to the current user SID only |
+| ACTING banner during the action | visible when polled, never foreground, hidden afterwards |
+| standalone banner (`win_banner` example) | visible, not foreground; top-bar pixel RGB about (172,17,20) |
+
+Run 1 banner poll counted 0: the test script passed a null title as an empty string. Run 2 is the valid banner check.
+Not checked: pipe access from another user account, click-through, DPI other than 100%, multi-monitor, capture exclusion, `type_text` and `press_key` through the daemon, Esc Esc through the daemon, apps other than the HTA page.

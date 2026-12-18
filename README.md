@@ -5,8 +5,8 @@
 A desktop agent, written in Rust, for real tasks in real apps on Linux (X11) and Windows.
 
 **Status: early development, not ready for daily use.** It runs on Kali X11 in a test VM. On Windows 11 the
-driver can read the screen and act (tested in a VM). The Windows daemon, `deskpilot mcp` and the ACTING banner are
-built but not yet VM tested.
+driver can read the screen and act (tested in a VM). The Windows daemon, `deskpilot mcp` and the ACTING banner passed one VM run
+(observe, click, approval typed in the console; limits in `docs/benchmarks.md`).
 
 ## Goals
 - Act on elements by role and name, with pixels only as a last resort
@@ -28,13 +28,12 @@ Esc twice stops the daemon from acting, and your own input pauses it (Kali X11 o
 tested on a real desktop).
 
 While it acts, the daemon shows an ACTING banner in its terminal and a desktop notification (on Windows a small
-on-screen banner instead, not yet VM tested).
+on-screen banner instead, seen in one VM run).
 
 Not built yet: the on-screen overlay, the vision fallback and skills.
 
 ## Try it (test VM only)
-Needs a Linux X11 session with AT-SPI running. On Windows the same commands are meant to work, but are not yet VM
-tested.
+Needs a Linux X11 session with AT-SPI running. On Windows the same commands passed one VM run (limits in `docs/benchmarks.md`).
 
 ```sh
 cargo build --release -p cli

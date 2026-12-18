@@ -72,7 +72,7 @@ pub struct Report {
     pub checks: Vec<Check>,
 }
 
-const TESTED: &str = "Everything above is detected, not tested. Tested so far: Kali X11 and Windows 11 driver observe and act, in test VMs only; the Windows daemon and indicator are not tested (docs/PLATFORM_MATRIX.md).";
+const TESTED: &str = "Everything above is detected, not tested. Tested so far: Kali X11 and Windows 11 driver observe and act, in test VMs only; the Windows daemon and ACTING banner passed one Windows 11 VM run, with limits (docs/benchmarks.md).";
 
 impl Report {
     /// True when nothing blocks.
@@ -133,7 +133,7 @@ pub fn report(facts: &Facts) -> Report {
             report.add(
                 "driver",
                 Status::Blocker,
-                "the Windows daemon and ACTING indicator are built but not yet VM tested, so DeskPilot is not ready here (docs/ROADMAP.md)",
+                "doctor's Windows checks are not written yet, so DeskPilot is not ready here (docs/ROADMAP.md)",
             );
             report.add(
                 "uac",
