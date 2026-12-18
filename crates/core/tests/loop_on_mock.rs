@@ -76,6 +76,58 @@ fn a_failed_read_after_acting_does_not_look_like_a_refusal() {
     assert_eq!(driver.0.performed.len(), 1);
 }
 
+/// The first read after acting fails, as when the accessibility tree lags
+/// behind the window title.
+struct LagsOnce(MockDriver, u32);
+impl Driver for LagsOnce {
+    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
+        self.1 += 1;
+        if self.1 == 2 {
+            return Err(DriverError::Os("window not ready".into()));
+        }
+        self.0.observe(scope)
+    }
+    fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
+        self.0.act(approved)
+    }
+}
+
+#[test]
+fn a_late_screen_is_read_again_without_acting_again() {
+    let mut driver = LagsOnce(mock(), 0);
+    driver.0.on_click = vec![element(3, Role::Unknown, "Sent")];
+    let result = step(&mut driver, &mut policy(Mode::Act), click_send);
+    assert!(matches!(result, Ok(StepResult::Verified)), "{result:?}");
+    assert_eq!(driver.0.performed.len(), 1);
+}
+
+/// Esc Esc lands while the action is running.
+struct StopsWhileActing(MockDriver, Safety, u32);
+impl Driver for StopsWhileActing {
+    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
+        self.2 += 1;
+        self.0.observe(scope)
+    }
+    fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
+        self.0.act(approved)?;
+        self.1.stop();
+        Ok(())
+    }
+}
+
+#[test]
+fn nothing_is_read_after_a_stop() {
+    let safety = Safety::default();
+    let mut policy = policy(Mode::Act).guarded(safety.clone());
+    let mut driver = StopsWhileActing(mock(), safety, 0);
+    let result = step(&mut driver, &mut policy, click_send);
+    assert!(
+        matches!(result, Err(StepError::AfterAction(_))),
+        "{result:?}"
+    );
+    assert_eq!(driver.2, 1, "only the read before acting");
+}
+
 #[test]
 fn driver_refuses_a_second_action_from_an_old_observation() {
     let mut driver = mock();

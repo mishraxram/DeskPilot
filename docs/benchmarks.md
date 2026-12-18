@@ -161,3 +161,20 @@ keyboard. Claude typed the approvals on the owner's instruction, so this proves 
 
 Not measured: pause on user input during an action (unit tests only), Esc twice while keys are being
 sent, pointer noise from the input monitor. The audit log records the stopped prompt as answer "No".
+
+## 2026-12-18: MCP `click_element` and `press_key`, Kali X11 VM
+
+Same VM and app, `--mode review`, requests through `deskpilot mcp`, no model. Claude typed the
+approvals on the owner's instruction, so this proves no human gate.
+
+| Check | Build | Result |
+|---|---|---|
+| `observe` Mousepad (23 elements) | 3786514 | pass |
+| `click_element` "New", expect the new tab | 3786514 | 1 / 1 `verified` |
+| `press_key` Ctrl+N, expect the new tab | 3786514 | 0 / 5 `verified`: the action ran, the screen was read before the app had updated |
+| `press_key` Ctrl+N, expect the new tab | a2504cb | 7 / 7 that ran `verified`; 1 more refused before running (`paused: the user touched the keyboard or mouse`) |
+| Esc twice, then `observe` | a2504cb | refused: `stopped by Esc Esc or a lost input monitor` |
+
+The one refusal was not reproduced. The monitor counts key presses, button presses and pointer
+motion from the QEMU devices, so a late key or a pointer move over the VM window is the likely
+cause; this is not proven.
