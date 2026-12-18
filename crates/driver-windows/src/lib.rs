@@ -6,6 +6,8 @@
 mod keys;
 #[cfg(any(windows, test))]
 mod map;
+#[cfg(any(windows, test))]
+mod sddl;
 
 #[cfg(windows)]
 mod act;
@@ -17,12 +19,16 @@ mod input;
 #[cfg(windows)]
 mod monitor;
 #[cfg(windows)]
+mod pipe;
+#[cfg(windows)]
 mod walk;
 #[cfg(windows)]
 mod window;
 
 #[cfg(windows)]
 pub use driver::WindowsDriver;
+#[cfg(windows)]
+pub use pipe::Pipe;
 
 /// Wraps any operating system error.
 #[cfg(windows)]

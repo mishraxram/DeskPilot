@@ -61,8 +61,8 @@ pub enum Request {
 /// The result a client expects an action to have.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(unix, derive(rmcp::schemars::JsonSchema))]
-#[cfg_attr(unix, schemars(crate = "rmcp::schemars"))]
+#[derive(rmcp::schemars::JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
 pub enum Expect {
     /// The target holds this value.
     TargetValue(String),
