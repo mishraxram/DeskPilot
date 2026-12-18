@@ -6,13 +6,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     use contract::AppScope;
     use driver_x11::X11Driver;
-    use policy::Driver;
+    use policy::{Driver, Safety};
 
     let mut args = std::env::args().skip(1);
     let app = args.next().ok_or("usage: observe <app> [runs]")?;
     let runs: usize = args.next().map_or(Ok(1), |text| text.parse())?;
     let scope = AppScope { apps: vec![app] };
-    let mut driver = X11Driver::new()?;
+    let mut driver = X11Driver::new(Safety::default(), || {})?;
     // Time to click the window that should be read.
     std::thread::sleep(std::time::Duration::from_secs(3));
     let mut times = Vec::new();

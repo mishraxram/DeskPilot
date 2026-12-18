@@ -9,6 +9,7 @@ use contract::{
 };
 
 use crate::approve::{Approver, Mode, Outcome, authorize};
+use crate::stop::Safety;
 
 /// Shared by every policy, because a driver remembers ids across tasks.
 static NEXT_ACTION_ID: AtomicU64 = AtomicU64::new(1);
@@ -45,6 +46,7 @@ pub struct Policy {
     approver: Box<dyn Approver>,
     task_id: TaskId,
     timeout: Duration,
+    safety: Safety,
 }
 
 impl Policy {
@@ -62,7 +64,14 @@ impl Policy {
             approver,
             task_id,
             timeout,
+            safety: Safety::default(),
         }
+    }
+
+    /// Obey this kill switch and pause. Without it nothing ever stops.
+    pub fn guarded(mut self, safety: Safety) -> Self {
+        self.safety = safety;
+        self
     }
 
     /// Apps this task may read and act on.
@@ -86,6 +95,13 @@ impl Policy {
             timeout: self.timeout,
             expect: proposal.expect,
         };
-        authorize(action, seen, &self.scope, self.mode, self.approver.as_mut())
+        authorize(
+            action,
+            seen,
+            &self.scope,
+            self.mode,
+            self.approver.as_mut(),
+            &self.safety,
+        )
     }
 }

@@ -28,7 +28,7 @@ fn keysym(key: Key) -> Option<u32> {
 }
 
 /// Where `symbol` sits on the keyboard: its key code, and whether Shift is needed.
-fn find(symbol: u32, symbols: &[u32], per_key: usize, first: u8) -> Option<(u8, bool)> {
+pub(crate) fn find(symbol: u32, symbols: &[u32], per_key: usize, first: u8) -> Option<(u8, bool)> {
     [false, true].into_iter().find_map(|shifted| {
         let column = usize::from(shifted);
         let row = symbols
@@ -46,6 +46,7 @@ impl X11 {
         ctrl: bool,
         alt: bool,
         shift: bool,
+        check: impl Fn() -> Result<(), contract::Reject>,
     ) -> Result<(), DriverError> {
         let setup = self.connection.setup();
         let count = setup.max_keycode - setup.min_keycode + 1;
@@ -74,6 +75,8 @@ impl X11 {
         };
         let mut pressed = Vec::new();
         let result = codes.iter().try_for_each(|&detail| {
+            // A stop between two keys sends no further key.
+            check()?;
             pressed.push(detail);
             send(KEY_PRESS_EVENT, detail)
         });

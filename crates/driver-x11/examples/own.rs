@@ -12,7 +12,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     use contract::{AppScope, Reject};
     use driver_x11::X11Driver;
-    use policy::{Driver, DriverError};
+    use policy::{Driver, DriverError, Safety};
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{
         AtomEnum, ClientMessageEvent, ConnectionExt, CreateWindowAux, EventMask, PropMode,
@@ -44,7 +44,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let reply = x.get_property(false, root, active_atom, AtomEnum::ANY, 0, 1)?;
         Ok(reply.reply()?.value32().and_then(|mut v| v.next()))
     };
-    let verdict = |scope: &AppScope| match X11Driver::new().and_then(|mut d| d.observe(scope)) {
+    let verdict = |scope: &AppScope| match X11Driver::new(Safety::default(), || {})
+        .and_then(|mut d| d.observe(scope))
+    {
         Err(DriverError::Rejected(Reject::OutOfScope)) => "OutOfScope".to_string(),
         Err(other) => format!("other error: {other:?}"),
         Ok(seen) => format!("read: {:?}", seen.window),

@@ -35,6 +35,12 @@ pub enum Reject {
     /// The app is not on the task allowlist.
     #[error("app is out of scope")]
     OutOfScope,
+    /// The kill switch is on, or the input monitor is gone.
+    #[error("stopped by Esc Esc or a lost input monitor: restart deskpilotd")]
+    Stopped,
+    /// The user used the keyboard or mouse after this action was allowed.
+    #[error("paused: the user touched the keyboard or mouse")]
+    UserInput,
 }
 
 /// Check an action against the observation it claims to come from.

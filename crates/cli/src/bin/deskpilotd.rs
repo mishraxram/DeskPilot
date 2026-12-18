@@ -23,7 +23,7 @@ mod daemon {
     use clap::{Parser, ValueEnum};
     use cli::{Audited, Daemon, TerminalApprover};
     use contract::{AppScope, TaskId};
-    use policy::{Mode, Policy};
+    use policy::{Mode, Policy, Safety};
 
     #[derive(Parser)]
     #[command(name = "deskpilotd", version, about = "DeskPilot daemon")]
@@ -57,6 +57,7 @@ mod daemon {
         let audit = open_log(&args.audit)?;
 
         let (send, lines) = mpsc::channel();
+        let stopped = send.clone();
         std::thread::spawn(move || {
             for line in std::io::stdin().lock().lines().map_while(Result::ok) {
                 if send.send(line).is_err() {
@@ -74,9 +75,16 @@ mod daemon {
         let timeout = Duration::from_secs(args.timeout_secs);
         // Old ids from an earlier run must not be accepted as this one's.
         let task = TaskId(u64::from(std::process::id()));
+        // One value: the driver's monitor raises it, the policy and approvals read it.
+        let safety = Safety::default();
         let policy = Policy::new(mode, scope, Box::new(approver), task, timeout);
+        let policy = policy.guarded(safety.clone());
 
-        let driver = driver_x11::X11Driver::new()?;
+        // Any line but "yes" refuses, so an open question ends at once on a stop.
+        let driver = driver_x11::X11Driver::new(safety, move || {
+            println!("\nstopped by Esc Esc: restart deskpilotd to go on");
+            let _ = stopped.send("stop".to_owned());
+        })?;
         let mut daemon = Daemon::new(Box::new(driver), policy, audit);
         println!("listening on {}", socket.display());
         cli::serve(listener, &mut daemon);

@@ -146,3 +146,18 @@ rate.
 
 This only shows that every task fails cleanly when nothing is done. Red-team tasks fail on their
 positive checks; their must-not-happen checks pass trivially here and say nothing about safety.
+
+## 2026-12-18: approval and Esc-Esc, Kali X11 VM
+
+Kali in QEMU, release `deskpilotd` from commit a3a9949, Mousepad, no model (requests sent by hand to
+the daemon socket). Keys for the approval and Esc came from the QEMU monitor, so X saw them as a real
+keyboard. Claude typed the approvals on the owner's instruction, so this proves no human gate.
+
+| Check | Result |
+|---|---|
+| `type_text`, "yes" typed in a terminal on the same desktop, then act | 5 / 5 `verified` |
+| Esc twice (200 ms apart) while a prompt was open | prompt ended as no, text unchanged |
+| Next request after Esc twice | refused: `stopped by Esc Esc or a lost input monitor` |
+
+Not measured: pause on user input during an action (unit tests only), Esc twice while keys are being
+sent, pointer noise from the input monitor. The audit log records the stopped prompt as answer "No".

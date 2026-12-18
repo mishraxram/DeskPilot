@@ -23,7 +23,10 @@ On Kali X11: reading the accessibility tree (Mousepad, Thunar), click and type (
 MCP with a human approving in the terminal. See [`docs/PLATFORM_MATRIX.md`](docs/PLATFORM_MATRIX.md) and
 [`docs/benchmarks.md`](docs/benchmarks.md) for how often and under which conditions.
 
-Not built yet: the Esc-Esc kill switch, pause on your input, the on-screen indicator, the vision fallback and skills.
+Esc twice stops the daemon from acting, and your own input pauses it (Kali X11 only; pause is not yet
+tested on a real desktop).
+
+Not built yet: the on-screen indicator, the vision fallback and skills.
 
 ## Try it (test VM only)
 Needs a Linux X11 session with AT-SPI running.
