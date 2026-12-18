@@ -1,1 +1,71 @@
-//! Linux X11 driver. Not implemented yet; it is built and tested only in the VM.
+//! Linux X11 driver: reads the active window over AT-SPI and acts with XTEST.
+#![cfg(unix)]
+
+mod act;
+mod keys;
+mod map;
+mod walk;
+mod window;
+
+use std::collections::HashSet;
+
+use atspi::{AccessibilityConnection, ObjectRefOwned};
+use contract::{ActionId, AppScope, Observation, ObservationId, Reject};
+use futures_lite::future::block_on;
+use policy::{ApprovedAction, Driver, DriverError};
+
+/// The driver for one X11 desktop session.
+pub struct X11Driver {
+    bus: AccessibilityConnection,
+    x11: window::X11,
+    observations: u64,
+    /// What `act` is checked against, with each element's live node.
+    last: Option<(Observation, Vec<ObjectRefOwned>)>,
+    spent: HashSet<ActionId>,
+}
+
+impl X11Driver {
+    /// Connects to the X server and the accessibility bus.
+    pub fn new() -> Result<Self, DriverError> {
+        Ok(Self {
+            bus: block_on(AccessibilityConnection::new()).map_err(os)?,
+            x11: window::X11::connect()?,
+            observations: 0,
+            last: None,
+            spent: HashSet::new(),
+        })
+    }
+}
+
+impl Driver for X11Driver {
+    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
+        let window = self.x11.active_window()?;
+        // Checked before the tree is read: out-of-scope apps are never looked into.
+        if !scope.allows(&window.app) || window.pid == std::process::id() {
+            return Err(Reject::OutOfScope.into());
+        }
+        let (elements, truncated, nodes) = block_on(walk::read(self.bus.connection(), &window))?;
+        // The tree read takes time; a focus switch during it makes the result wrong.
+        if self.x11.active_window()?.handle != window.handle {
+            return Err(Reject::WindowChanged.into());
+        }
+        self.observations += 1;
+        let observation = Observation {
+            id: ObservationId(self.observations),
+            window,
+            elements,
+            truncated,
+        };
+        self.last = Some((observation.clone(), nodes));
+        Ok(observation)
+    }
+
+    fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
+        self.perform(action)
+    }
+}
+
+/// Wraps any operating system error.
+fn os(error: impl std::fmt::Display) -> DriverError {
+    DriverError::Os(error.to_string())
+}

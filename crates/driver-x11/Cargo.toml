@@ -7,3 +7,11 @@ publish = false
 
 [lints]
 workspace = true
+
+# Linux only: CI also builds every crate on Windows.
+[target.'cfg(unix)'.dependencies]
+contract.workspace = true
+policy.workspace = true
+atspi = { version = "0.30", features = ["zbus"] }
+futures-lite = "2"
+x11rb = { version = "0.13", features = ["xtest"] }

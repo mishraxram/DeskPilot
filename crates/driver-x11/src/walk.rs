@@ -1,0 +1,187 @@
+//! Reads the elements of one window from the accessibility bus.
+
+use atspi::proxy::accessible::{AccessibleProxy, ObjectRefExt};
+use atspi::proxy::component::ComponentProxy;
+use atspi::proxy::text::TextProxy;
+use atspi::zbus;
+use atspi::{AtspiError, CoordType, ObjectRefOwned, Role as AtRole, State};
+use contract::{Element, ElementId, PathStep, WindowId};
+use futures_lite::future::zip;
+use policy::DriverError;
+
+use crate::{map, os};
+
+/// Most elements one observation holds.
+const MAX_ELEMENTS: usize = 500;
+// shortcut: fixed caps and no D-Bus timeout, so a hung app blocks the read;
+// add a timeout before the daemon serves more than one request.
+const MAX_NODES: usize = 5000;
+const MAX_DEPTH: usize = 40;
+const MAX_VALUE_CHARS: i32 = 4000;
+
+/// The window's elements, and true when the list is not complete.
+pub(crate) async fn read(
+    bus: &zbus::Connection,
+    window: &WindowId,
+) -> Result<(Vec<Element>, bool, Vec<ObjectRefOwned>), DriverError> {
+    // Each entry: node, its place among its siblings (none for the window), its parent's path.
+    let mut todo = vec![(frame(bus, window).await?, None, Vec::new())];
+    let mut elements = Vec::new();
+    // The live node of each element, at the same index.
+    let mut found = Vec::new();
+    let mut nodes = 0;
+    let mut truncated = false;
+    while let Some((object, index, mut path)) = todo.pop() {
+        nodes += 1;
+        if nodes > MAX_NODES || elements.len() >= MAX_ELEMENTS {
+            truncated = true;
+            break;
+        }
+        // A node can vanish while we read; skip it and say the list is incomplete.
+        match visit(bus, &object, elements.len(), index, &mut path).await {
+            Ok((element, children)) => {
+                if let Some(element) = element {
+                    elements.push(element);
+                    found.push(object);
+                }
+                if path.len() < MAX_DEPTH {
+                    // Number before filtering, so an index counts every child.
+                    let children = children
+                        .into_iter()
+                        .enumerate()
+                        .rev()
+                        .filter(|(_, c)| !c.is_null());
+                    todo.extend(children.map(|(at, child)| (child, Some(at as u32), path.clone())));
+                } else if !children.is_empty() {
+                    truncated = true;
+                }
+            }
+            Err(_) => truncated = true,
+        }
+    }
+    Ok((elements, truncated, found))
+}
+
+/// The accessible top window that belongs to the active X window.
+async fn frame(bus: &zbus::Connection, window: &WindowId) -> Result<ObjectRefOwned, DriverError> {
+    let dbus = zbus::fdo::DBusProxy::new(bus).await.map_err(os)?;
+    let registry = atspi::proxy::accessible::AccessibleProxy::builder(bus)
+        .destination("org.a11y.atspi.Registry")
+        .map_err(os)?
+        .path("/org/a11y/atspi/accessible/root")
+        .map_err(os)?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await
+        .map_err(os)?;
+    let mut frames = Vec::new();
+    for app in registry.get_children().await.map_err(os)? {
+        let Some(name) = app.name() else { continue };
+        let pid = dbus
+            .get_connection_unix_process_id(name.clone().into())
+            .await;
+        if pid.ok() != Some(window.pid) {
+            continue;
+        }
+        let node = app.as_accessible_proxy(bus).await.map_err(os)?;
+        frames.extend(node.get_children().await.map_err(os)?);
+    }
+    for frame in frames {
+        if frame.is_null() {
+            continue;
+        }
+        let node = frame.as_accessible_proxy(bus).await.map_err(os)?;
+        let active = node.get_state().await.map_err(os)?.contains(State::Active);
+        if active && node.name().await.map_err(os)? == window.title {
+            return Ok(frame);
+        }
+    }
+    Err(DriverError::Os(format!(
+        "{} has no accessible window matching the active one",
+        window.app
+    )))
+}
+
+/// One node: its element if it is worth showing, and its children.
+/// Adds the node's own step to `path` unless it is the window itself.
+async fn visit(
+    bus: &zbus::Connection,
+    object: &ObjectRefOwned,
+    id: usize,
+    index: Option<u32>,
+    path: &mut Vec<PathStep>,
+) -> Result<(Option<Element>, Vec<ObjectRefOwned>), AtspiError> {
+    let node = object.as_accessible_proxy(bus).await?;
+    // Independent questions go out together: each one is a D-Bus round trip.
+    let (children, (at_role, states)) =
+        zip(node.get_children(), zip(node.get_role(), node.get_state())).await;
+    let (children, at_role, states) = (children?, at_role?, states?);
+    if let Some(index) = index {
+        path.push(PathStep {
+            role: at_role.name().to_owned(),
+            name: String::new(),
+            index,
+        });
+    }
+    let Some(role) = map::role(at_role, states) else {
+        return Ok((None, children));
+    };
+    // Some apps pad names with spaces to align shortcuts.
+    let name = node.name().await?.trim().to_owned();
+    if !map::keep(role, &name) {
+        return Ok((None, children));
+    }
+    if let Some(step) = path.last_mut() {
+        step.name.clone_from(&name);
+    }
+    let secret = map::is_secret(at_role, &name);
+    // A secret field's text is never even asked for.
+    let wants_value = role == contract::Role::TextField && !secret && at_role != AtRole::SpinButton;
+    let value = async {
+        match wants_value {
+            true => text(bus, &node).await.map(Some),
+            false => Ok(None),
+        }
+    };
+    let (value, found) = zip(value, extents(bus, &node)).await;
+    let element = Element {
+        id: ElementId(id as u32),
+        role,
+        name,
+        value: value?,
+        path: path.clone(),
+        // A node without a box is still listed, and its children still read.
+        bounds: found.ok().and_then(map::bounds),
+        secret,
+        enabled: states.contains(State::Enabled) && states.contains(State::Sensitive),
+        focused: states.contains(State::Focused),
+    };
+    Ok((Some(element), children))
+}
+
+/// Screen position and size as AT-SPI reports them.
+async fn extents(
+    bus: &zbus::Connection,
+    node: &AccessibleProxy<'_>,
+) -> zbus::Result<(i32, i32, i32, i32)> {
+    ComponentProxy::builder(bus)
+        .destination(node.inner().destination().to_owned())?
+        .path(node.inner().path().to_owned())?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await?
+        .get_extents(CoordType::Screen)
+        .await
+}
+
+/// The first characters of a text field.
+async fn text(bus: &zbus::Connection, node: &AccessibleProxy<'_>) -> Result<String, zbus::Error> {
+    let proxy = TextProxy::builder(bus)
+        .destination(node.inner().destination().to_owned())?
+        .path(node.inner().path().to_owned())?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await?;
+    let length = proxy.character_count().await?.min(MAX_VALUE_CHARS);
+    proxy.get_text(0, length).await
+}
