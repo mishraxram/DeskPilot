@@ -5,8 +5,11 @@ mod act;
 mod keys;
 mod map;
 mod monitor;
+mod probe;
 mod walk;
 mod window;
+
+pub use probe::{probe_accessibility, probe_x11};
 
 use std::collections::HashSet;
 

@@ -20,11 +20,34 @@ enum Command {
         #[arg(long)]
         socket: Option<PathBuf>,
     },
+    /// Report what this machine can do. Exits 1 if something blocks DeskPilot.
+    Doctor {
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn main() -> anyhow::Result<()> {
+    match Cli::parse().command {
+        Command::Mcp { socket } => mcp(socket),
+        Command::Doctor { json } => {
+            let report = cli::doctor::report(&cli::doctor::probe());
+            if json {
+                println!("{}", report.json());
+            } else {
+                print!("{}", report.text());
+            }
+            if !report.ready() {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+    }
 }
 
 #[cfg(unix)]
-fn main() -> anyhow::Result<()> {
-    let Command::Mcp { socket } = Cli::parse().command;
+fn mcp(socket: Option<PathBuf>) -> anyhow::Result<()> {
     let socket = match socket {
         Some(path) => path,
         None => {
@@ -37,7 +60,6 @@ fn main() -> anyhow::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn main() -> anyhow::Result<()> {
-    Cli::parse();
+fn mcp(_socket: Option<PathBuf>) -> anyhow::Result<()> {
     anyhow::bail!("deskpilot mcp runs on Linux only so far; see docs/ROADMAP.md")
 }

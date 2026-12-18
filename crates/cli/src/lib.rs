@@ -1,6 +1,7 @@
 //! The daemon behind `deskpilotd`: it owns the policy, the driver and the log.
 
 mod approve;
+pub mod doctor;
 mod indicate;
 #[cfg(unix)]
 mod notify;
