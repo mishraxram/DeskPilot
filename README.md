@@ -4,8 +4,8 @@
 
 A desktop agent, written in Rust, for real tasks in real apps on Linux (X11) and Windows.
 
-**Status: early development, not ready for daily use.** It runs on Kali X11 in a test VM. Windows has only a
-mock driver.
+**Status: early development, not ready for daily use.** It runs on Kali X11 in a test VM. On Windows 11 it can only
+read the screen (tested in a VM); it cannot act yet.
 
 ## Goals
 - Act on elements by role and name, with pixels only as a last resort

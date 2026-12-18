@@ -72,7 +72,7 @@ pub struct Report {
     pub checks: Vec<Check>,
 }
 
-const TESTED: &str = "Everything above is detected, not tested. Tested so far: Kali X11 in a test VM only (docs/PLATFORM_MATRIX.md).";
+const TESTED: &str = "Everything above is detected, not tested. Tested so far: Kali X11 and Windows 11 observe, in test VMs only (docs/PLATFORM_MATRIX.md).";
 
 impl Report {
     /// True when nothing blocks.
@@ -133,7 +133,7 @@ pub fn report(facts: &Facts) -> Report {
             report.add(
                 "driver",
                 Status::Blocker,
-                "the Windows driver is not built yet (docs/ROADMAP.md)",
+                "the Windows driver can only read the screen; acting and the daemon are not built yet (docs/ROADMAP.md)",
             );
             report.add(
                 "uac",
