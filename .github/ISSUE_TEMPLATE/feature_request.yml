@@ -1,0 +1,22 @@
+name: Feature request
+description: Something DeskPilot should do
+title: "feature: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: Which real task does this help, and how often do you do it?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+  - type: dropdown
+    id: axis
+    attributes:
+      label: What should improve?
+      options: [Task success, Cost per task, Speed, Privacy]
+    validations:
+      required: true

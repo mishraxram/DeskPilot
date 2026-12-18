@@ -1,0 +1,30 @@
+name: App support
+description: An app that DeskPilot cannot read or control
+title: "app: "
+labels: [enhancement]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: App name and version
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Kali (X11), Ubuntu (X11), Windows 11, Windows 10, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: toolkit
+    attributes:
+      label: Toolkit, if you know it
+      options: [GTK, Qt, Electron, Browser page, Win32 or WinUI, Unknown]
+  - type: textarea
+    id: missing
+    attributes:
+      label: Which elements or actions are missing?
+      description: Do not paste screenshots or text that contain private data.
+    validations:
+      required: true
