@@ -1,0 +1,158 @@
+//! Reads the control tree of one window.
+
+use contract::{Element, ElementId, PathStep, Role, is_secret_name, is_secret_value};
+use policy::DriverError;
+use uiautomation::patterns::UIValuePattern;
+use uiautomation::{UIAutomation, UIElement, UITreeWalker};
+
+use crate::{map, os};
+
+const MAX_ELEMENTS: usize = 500;
+const MAX_NODES: usize = 5000;
+const MAX_DEPTH: usize = 40;
+const MAX_VALUE_CHARS: usize = 4000;
+
+/// A node still to visit: its depth and its own step in the path.
+struct Pending {
+    node: UIElement,
+    path: Vec<PathStep>,
+}
+
+/// Elements of the window in screen order, and whether anything was left out.
+// shortcut: one COM call per property, add a UIA cache request if p95 is too slow.
+pub(crate) fn read(
+    ui: &UIAutomation,
+    root: UIElement,
+) -> Result<(Vec<Element>, bool), DriverError> {
+    let walker = ui.get_control_view_walker().map_err(os)?;
+    let mut stack = vec![Pending {
+        node: root,
+        path: Vec::new(),
+    }];
+    let mut elements = Vec::new();
+    let mut truncated = false;
+    let mut visited = 0;
+    while let Some(Pending { node, mut path }) = stack.pop() {
+        if elements.len() >= MAX_ELEMENTS || visited >= MAX_NODES {
+            truncated = true;
+            break;
+        }
+        visited += 1;
+        let mut secret = false;
+        match visit(&node, elements.len(), &mut path) {
+            Ok((element, is_secret)) => {
+                elements.extend(element);
+                secret = is_secret;
+            }
+            // Controls can vanish while they are read.
+            Err(_) => truncated = true,
+        }
+        // What is inside a secret field is as secret as the field.
+        if secret {
+            continue;
+        }
+        if path.len() >= MAX_DEPTH {
+            truncated = true;
+            continue;
+        }
+        let (mut children, complete) = children(&walker, &node);
+        truncated |= !complete;
+        // Reversed, so the first child is visited first.
+        while let Some((index, child)) = children.pop() {
+            let mut path = path.clone();
+            path.push(PathStep {
+                role: type_name(&child).to_owned(),
+                name: String::new(),
+                index,
+            });
+            stack.push(Pending { node: child, path });
+        }
+    }
+    Ok((elements, truncated))
+}
+
+/// Children with their positions, and whether the list is complete.
+fn children(walker: &UITreeWalker, node: &UIElement) -> (Vec<(u32, UIElement)>, bool) {
+    let mut found = Vec::new();
+    let mut next = walker.get_first_child(node);
+    for index in 0..MAX_NODES as u32 {
+        match next {
+            Ok(child) => {
+                next = walker.get_next_sibling(&child);
+                found.push((index, child));
+            }
+            // Code 0 is how "there is no such node" comes back.
+            Err(error) => return (found, error.code() == 0),
+        }
+    }
+    (found, false)
+}
+
+fn type_id(node: &UIElement) -> Result<i32, uiautomation::Error> {
+    Ok(node.get_control_type()? as i32)
+}
+
+fn type_name(node: &UIElement) -> &'static str {
+    type_id(node).map_or("Unknown", map::type_name)
+}
+
+/// The value of a control, when it has one that can be written.
+fn editable_value(node: &UIElement) -> Option<UIValuePattern> {
+    let value = node.get_pattern::<UIValuePattern>().ok()?;
+    matches!(value.is_readonly(), Ok(false)).then_some(value)
+}
+
+/// One node: its element if it is worth showing, and whether it is secret.
+fn visit(
+    node: &UIElement,
+    id: usize,
+    path: &mut [PathStep],
+) -> Result<(Option<Element>, bool), uiautomation::Error> {
+    let kind = type_id(node)?;
+    let name = node.get_name()?.trim().to_owned();
+    // A failed question counts as "yes, it is a password".
+    let secret = node.is_password().unwrap_or(true) || is_secret_name(&name);
+    if node.is_offscreen()? {
+        return Ok((None, secret));
+    }
+    let editable =
+        matches!(map::type_name(kind), "ComboBox" | "Document") && editable_value(node).is_some();
+    let Some(role) = map::role(kind, editable) else {
+        return Ok((None, secret));
+    };
+    if !map::keep(role, &name) {
+        return Ok((None, secret));
+    }
+    if let Some(step) = path.last_mut() {
+        step.name.clone_from(&name);
+    }
+    // A secret field's text is never even asked for.
+    let text: Option<String> = match role == Role::TextField && !secret {
+        true => node
+            .get_pattern::<UIValuePattern>()
+            .and_then(|pattern| pattern.get_value())
+            .ok(),
+        false => None,
+    };
+    // An unlabelled card field is only recognisable by what is in it.
+    let secret = secret || text.as_deref().is_some_and(is_secret_value);
+    let value = text
+        .filter(|_| !secret)
+        .map(|text| text.chars().take(MAX_VALUE_CHARS).collect());
+    let bounds = node
+        .get_bounding_rectangle()
+        .ok()
+        .and_then(|r| map::bounds(r.get_left(), r.get_top(), r.get_width(), r.get_height()));
+    let element = Element {
+        id: ElementId(id as u32),
+        role,
+        name,
+        value,
+        path: path.to_vec(),
+        bounds,
+        secret,
+        enabled: node.is_enabled().unwrap_or(false),
+        focused: node.has_keyboard_focus().unwrap_or(false),
+    };
+    Ok((Some(element), secret))
+}

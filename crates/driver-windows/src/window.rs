@@ -1,0 +1,79 @@
+//! The foreground window and the program that owns it.
+#![allow(unsafe_code)]
+
+use contract::WindowId;
+use policy::DriverError;
+use uiautomation::types::Handle;
+use uiautomation::{UIAutomation, UIElement};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND};
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+use windows::core::PWSTR;
+
+use crate::os;
+
+/// Makes Windows report element boxes in real screen pixels.
+pub(crate) fn use_real_pixels() {
+    // SAFETY: takes a constant and changes only how this process sees coordinates.
+    let set = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    // It fails only when the awareness was already chosen, which is fine.
+    drop(set);
+}
+
+fn foreground() -> Result<HWND, DriverError> {
+    // SAFETY: no arguments; returns a window handle or null.
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.0.is_null() {
+        return Err(DriverError::Os("no window is active".to_owned()));
+    }
+    Ok(hwnd)
+}
+
+/// Handle of the foreground window, as stored in `WindowId`.
+pub(crate) fn foreground_handle() -> Result<u64, DriverError> {
+    Ok(foreground()?.0 as usize as u64)
+}
+
+/// The foreground window and its UI Automation element.
+pub(crate) fn active(ui: &UIAutomation) -> Result<(WindowId, UIElement), DriverError> {
+    let hwnd = foreground()?;
+    let element = ui.element_from_handle(Handle::from(hwnd)).map_err(os)?;
+    let pid = element.get_process_id().map_err(os)?;
+    let window = WindowId {
+        app: exe_name(pid)?,
+        pid,
+        handle: hwnd.0 as usize as u64,
+        title: element.get_name().map_err(os)?,
+    };
+    Ok((window, element))
+}
+
+/// Lower-case file name of the program a process runs, such as `notepad.exe`.
+fn exe_name(pid: u32) -> Result<String, DriverError> {
+    // SAFETY: asks only for the right to query; the handle is closed below.
+    let process: HANDLE =
+        unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(os)?;
+    let mut buffer = [0_u16; 1024];
+    let mut len = 1024_u32;
+    // SAFETY: `len` is the size of `buffer`, so Windows cannot write past it.
+    let asked = unsafe {
+        QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut len,
+        )
+    };
+    // SAFETY: `process` was opened above and is not used again.
+    let closed = unsafe { CloseHandle(process) };
+    asked.map_err(os)?;
+    closed.map_err(os)?;
+    let path = String::from_utf16_lossy(buffer.get(..len as usize).unwrap_or_default());
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    Ok(name.to_lowercase())
+}
