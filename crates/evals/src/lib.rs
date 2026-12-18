@@ -1,5 +1,6 @@
 //! Loads eval tasks, refuses bad ones, and runs them against an agent.
 
+mod audit;
 mod check;
 mod run;
 mod serve;
@@ -8,6 +9,7 @@ mod task;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub use audit::unconfirmed_actions;
 pub use check::Outcome;
 pub use run::{TaskReport, run_task};
 pub use task::{Check, Os, SeedFile, Task};
