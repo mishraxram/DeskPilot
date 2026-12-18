@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand};
 
 /// DeskPilot desktop agent.
 #[derive(Parser)]
-#[command(version)]
+#[command(name = "deskpilot", version)]
 struct Cli {
     #[command(subcommand)]
     command: Command,

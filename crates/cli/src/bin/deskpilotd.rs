@@ -26,7 +26,7 @@ mod daemon {
     use policy::{Mode, Policy};
 
     #[derive(Parser)]
-    #[command(version, about = "DeskPilot daemon")]
+    #[command(name = "deskpilotd", version, about = "DeskPilot daemon")]
     struct Args {
         /// dry-run only shows plans; review asks here before each action.
         #[arg(long, value_enum, default_value = "dry-run")]
