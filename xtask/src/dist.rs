@@ -56,11 +56,24 @@ fn collect(target: &Path) -> io::Result<PathBuf> {
         // fs::copy keeps the executable bit.
         fs::copy(&built, out.join(&name))?;
         let bytes = fs::read(built)?;
+        if needs_vc_runtime(&bytes) {
+            return Err(io::Error::other(format!(
+                "{name} imports VCRUNTIME140.dll, so it will not start on a clean Windows"
+            )));
+        }
         sums.push_str(&sum_line(&bytes, &name));
     }
     // One file per OS, so the release job can join them without overwriting.
     fs::write(out.join(format!("SHA256SUMS-{}", env::consts::OS)), sums)?;
     Ok(out)
+}
+
+/// True if the file names the Visual C++ runtime DLL, as a PE import table does.
+fn needs_vc_runtime(bytes: &[u8]) -> bool {
+    let dll = b"vcruntime140";
+    bytes
+        .windows(dll.len())
+        .any(|w| w.eq_ignore_ascii_case(dll))
 }
 
 /// One line in the format `sha256sum -c` reads.
@@ -74,6 +87,12 @@ fn sum_line(bytes: &[u8], name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn needs_vc_runtime_ignores_case() {
+        assert!(super::needs_vc_runtime(b"..VCRUNTIME140.dll\0"));
+        assert!(!super::needs_vc_runtime(b"KERNEL32.dll\0"));
+    }
+
     #[test]
     fn sum_line_matches_the_known_digest_of_abc() {
         assert_eq!(
