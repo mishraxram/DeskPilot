@@ -19,19 +19,21 @@ pub struct Indicated<W: Write> {
 }
 
 impl<W: Write> Indicated<W> {
-    /// `out` gets the banner; without it nothing runs. `notify` is best effort.
+    /// `out` gets the banner and `notify` shows it on the desktop. An action
+    /// runs only if both worked; taking the banner down afterwards may fail.
     pub fn new(inner: Box<dyn Driver>, out: W, notify: Notify) -> Self {
         Self { inner, out, notify }
     }
 
-    fn show(&mut self, text: &str, done: bool) -> std::io::Result<()> {
-        let banner = writeln!(self.out, "\n>>> {text} <<<").and_then(|()| self.out.flush());
-        if banner.is_ok()
-            && let Err(e) = (self.notify)(text, done)
-        {
-            eprintln!("no desktop notification: {e}");
-        }
-        banner
+    /// Show on both, even if one fails; report the first failure.
+    // shortcut: a notifier that accepts and hides the message (do not disturb)
+    // counts as shown; check what it really displays at the overlay tier.
+    fn show(&mut self, text: &str, done: bool) -> Result<(), String> {
+        let banner = writeln!(self.out, "\n>>> {text} <<<")
+            .and_then(|()| self.out.flush())
+            .map_err(|e| format!("terminal banner: {e}"));
+        let popup = (self.notify)(text, done);
+        banner.and(popup)
     }
 }
 
@@ -56,8 +58,13 @@ impl<W: Write> Driver for Indicated<W> {
     fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
         let start = format!("ACTING: {}", describe(action.action()));
         // No visible indicator, no action.
-        self.show(&start, false)
-            .map_err(|e| DriverError::Os(format!("no visible indicator: {e}")))?;
+        if let Err(why) = self.show(&start, false) {
+            // Take down whatever part of it did appear.
+            if let Err(e) = self.show("ACTING ended: not run", true) {
+                eprintln!("could not end the ACTING indicator: {e}");
+            }
+            return Err(DriverError::NoIndicator(why));
+        }
         let result = self.inner.act(action);
         let end = match &result {
             Ok(()) => "ACTING ended".to_owned(),
@@ -65,7 +72,9 @@ impl<W: Write> Driver for Indicated<W> {
             Err(e) => format!("ACTING ended: {:?}", e.to_string()),
         };
         // The action is over either way; a lost end banner changes nothing.
-        let _ = self.show(&end, true);
+        if let Err(e) = self.show(&end, true) {
+            eprintln!("could not end the ACTING indicator: {e}");
+        }
         result
     }
 }

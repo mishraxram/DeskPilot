@@ -57,14 +57,14 @@ impl Approver for Always {
     }
 }
 
-/// Type "hello" once; return the reply status and everything shown.
+/// Type "hello" once; return the reply status, everything shown and the audit log.
 fn run(
     mode: Mode,
     answer: Approval,
     broken: bool,
     fail: bool,
     popup_fails: bool,
-) -> (String, String) {
+) -> (String, String, String) {
     let window = WindowId {
         app: "mousepad".into(),
         pid: 1,
@@ -124,7 +124,8 @@ fn run(
         panic!("{reply:?}")
     };
     let shown = seen.lock().unwrap().clone();
-    (status, shown)
+    let audit = String::from_utf8(d.audit_output().clone()).unwrap();
+    (status, shown, audit)
 }
 
 fn order(shown: &str, parts: &[&str]) {
@@ -139,7 +140,7 @@ fn order(shown: &str, parts: &[&str]) {
 
 #[test]
 fn the_indicator_surrounds_the_action_without_the_text() {
-    let (status, shown) = run(Mode::Review, Approval::Yes, false, false, false);
+    let (status, shown, _) = run(Mode::Review, Approval::Yes, false, false, false);
     assert_eq!(status, "verified", "{shown}");
     order(
         &shown,
@@ -161,21 +162,21 @@ fn nothing_is_shown_when_nothing_runs() {
         (Mode::Review, Approval::No),
         (Mode::Review, Approval::TimedOut),
     ] {
-        let (_, shown) = run(mode, answer, false, false, false);
+        let (_, shown, _) = run(mode, answer, false, false, false);
         assert_eq!(shown, "");
     }
 }
 
 #[test]
 fn no_banner_means_no_action() {
-    let (status, shown) = run(Mode::Review, Approval::Yes, true, false, false);
+    let (status, shown, _) = run(Mode::Review, Approval::Yes, true, false, false);
     assert_eq!(status, "error");
     assert!(!shown.contains("[act]"), "{shown}");
 }
 
 #[test]
 fn a_failed_action_still_ends_the_banner() {
-    let (status, shown) = run(Mode::Review, Approval::Yes, false, true, false);
+    let (status, shown, _) = run(Mode::Review, Approval::Yes, false, true, false);
     assert_eq!(status, "error");
     order(&shown, &["[act]", "ACTING ended: ", "boom"]);
     // Screen text cannot start a terminal line of its own.
@@ -183,7 +184,15 @@ fn a_failed_action_still_ends_the_banner() {
 }
 
 #[test]
-fn a_missing_notification_service_does_not_block_the_action() {
-    let (status, shown) = run(Mode::Review, Approval::Yes, false, false, true);
-    assert_eq!(status, "verified", "{shown}");
+fn a_missing_notification_service_refuses_the_action() {
+    let (status, shown, audit) = run(Mode::Review, Approval::Yes, false, false, true);
+    assert_eq!(status, "error", "{shown}");
+    assert!(!shown.contains("[act]"), "{shown}");
+    // Whatever did appear is taken down again.
+    order(&shown, &["[popup]", "ACTING ended: not run", "[done]"]);
+    assert!(
+        audit.contains("not run, no visible indicator: no service"),
+        "{audit}"
+    );
+    assert!(!audit.contains("paused"), "{audit}");
 }

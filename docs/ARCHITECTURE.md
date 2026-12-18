@@ -133,7 +133,7 @@ Limit: an MCP client that has its own shell tool, or any process of the same use
 - The daemon assigns `task_id`, `action_id` and the timeout. MCP callers send none of them. A duplicate is the same daemon request arriving twice.
 - The user sets the task's app allowlist and private-window list in the daemon. `observe` enforces both, so excluded text never reaches a model.
 - Stop signals: a per-OS input monitor (XInput2 raw events on X11, low-level hooks on Windows) that ignores the driver's own injected events. Esc twice is always live, also while a prompt is open. To prove in the spikes.
-- Visible indicator in Phase 1: a driver wrapper (`cli::Indicated`) prints an ACTING banner around every real action and keeps one desktop notification updated. Per action, not per task: the daemon has no task start or end signal. No banner means no action; a failed notification is only logged. On Linux the notification is one D-Bus call with `zbus` (already in the tree through `atspi`). On Windows it is a small click-through banner window that asks to be left out of captures. One VM run saw it by polling; click-through and capture exclusion are not tested. The full on-screen overlay comes in Phase 5.
+- Visible indicator in Phase 1: a driver wrapper (`cli::Indicated`) prints an ACTING banner around every real action and keeps one desktop notification updated. Per action, not per task: the daemon has no task start or end signal. The action runs only if the terminal banner and the desktop indicator were both shown (`DriverError::NoIndicator`, audited); a failure to take them down afterwards is only logged. On Linux the notification is one D-Bus call with `zbus` (already in the tree through `atspi`). On Windows it is a small click-through banner window that asks to be left out of captures. One VM run saw it by polling; click-through and capture exclusion are not tested. The full on-screen overlay comes in Phase 5.
 
 ## 7. Router tiers
 
@@ -263,7 +263,7 @@ Non-Rust parts outside Cargo:
 
 ## Phase 0 simplifications
 
-- `deskpilotd` and `deskpilot mcp` use `driver-windows` with a named pipe and an ACTING banner window, which passed one Windows 11 VM run (`docs/benchmarks.md`). The driver refuses all store apps, and it makes one COM call per property (no UIA cache request yet).
+- `deskpilotd` and `deskpilot mcp` use `driver-windows` with a named pipe and an ACTING banner window, which passed Windows 11 VM runs (`docs/benchmarks.md`). The driver refuses all store apps, and it makes one COM call per property (no UIA cache request yet).
 - `cargo xtask eval --os linux|windows` seeds each task folder and runs its checks, but only against an empty agent. No real agent yet. Web form tasks get their page from a local server on 127.0.0.1, which records the sent form itself, so an agent cannot claim it.
 
 The code is smaller than this proposal. Differences:
@@ -275,7 +275,7 @@ The code is smaller than this proposal. Differences:
 - `Policy` holds mode, app scope, approver, task id, timeout and the action id counter; callers send a `Proposal`. `deskpilotd` owns the `Policy`; code linking the crate can still build its own, so the MCP server must never link a path that does. Considered and not chosen: a ticket issued by `observe` (more types, but it would also stop a forged `Observation` inside the policy, which the chosen design leaves to each driver), and `Policy` owning the driver (tighter, but mixes policy with the loop).
 - `Policy::authorize` trusts the observation it is given. Every driver must re-check window, role and name against its own last observation.
 - Not built: high-impact app rules, the default-deny app list, the repeat guard.
-- The kill switch and pause are built on X11 only: `policy::Safety` holds the state and `driver-x11` `monitor.rs` watches input on its own connection. After Esc Esc the daemon must be restarted.
+- `policy::Safety` holds the kill switch and pause state; each driver watches input itself (`driver-x11` `monitor.rs` on its own connection, low-level hooks on Windows). Pause is not tested on a real desktop. After Esc Esc the daemon must be restarted.
 - `driver-x11` `act` has run in the Kali VM against Mousepad only (`benchmarks.md`). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
 - Not created yet: the `models`, `skills` and `ui` crates.
 

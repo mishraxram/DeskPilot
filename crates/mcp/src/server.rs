@@ -17,13 +17,19 @@ use serde::Deserialize;
 
 use crate::wire::{Expect, Request, Response};
 
-/// Serve MCP on stdin and stdout until the client leaves.
-pub fn serve_stdio(socket: PathBuf) -> io::Result<()> {
+#[cfg(unix)]
+type Connection = UnixStream;
+#[cfg(windows)]
+type Connection = File;
+
+/// Serve MCP on stdin and stdout until the client leaves. `trust` sees each new
+/// connection to the daemon first; if it fails, nothing is written to it.
+pub fn serve_stdio(socket: PathBuf, trust: fn(&Connection) -> io::Result<()>) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()?;
     runtime.block_on(async {
-        let server = Bridge { socket };
+        let server = Bridge { socket, trust };
         let running = server.serve(stdio()).await.map_err(io::Error::other)?;
         running.waiting().await.map_err(io::Error::other)?;
         Ok(())
@@ -59,8 +65,13 @@ fn connect(pipe: &Path) -> io::Result<File> {
 }
 
 /// One request per connection, as the daemon expects.
-fn forward(socket: &Path, request: &Request) -> io::Result<Result<String, String>> {
+fn forward(
+    socket: &Path,
+    trust: fn(&Connection) -> io::Result<()>,
+    request: &Request,
+) -> io::Result<Result<String, String>> {
     let mut stream = connect(socket)?;
+    trust(&stream)?;
     let mut line = serde_json::to_string(request)?;
     line.push('\n');
     stream.write_all(line.as_bytes())?;
@@ -75,13 +86,14 @@ fn forward(socket: &Path, request: &Request) -> io::Result<Result<String, String
 
 struct Bridge {
     socket: PathBuf,
+    trust: fn(&Connection) -> io::Result<()>,
 }
 
 impl Bridge {
     async fn call(&self, request: Request) -> Result<String, String> {
-        let socket = self.socket.clone();
+        let (socket, trust) = (self.socket.clone(), self.trust);
         // Off the async thread: an approval can take a minute.
-        tokio::task::spawn_blocking(move || forward(&socket, &request))
+        tokio::task::spawn_blocking(move || forward(&socket, trust, &request))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| format!("cannot reach deskpilotd: {e}"))?

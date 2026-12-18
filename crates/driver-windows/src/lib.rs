@@ -15,6 +15,8 @@ mod act;
 #[cfg(windows)]
 mod driver;
 #[cfg(windows)]
+mod identity;
+#[cfg(windows)]
 mod input;
 #[cfg(windows)]
 mod monitor;
@@ -23,6 +25,8 @@ mod overlay;
 #[cfg(windows)]
 mod pipe;
 #[cfg(windows)]
+mod pipe_io;
+#[cfg(windows)]
 mod walk;
 #[cfg(windows)]
 mod window;
@@ -30,9 +34,13 @@ mod window;
 #[cfg(windows)]
 pub use driver::WindowsDriver;
 #[cfg(windows)]
+pub use identity::check_server;
+#[cfg(windows)]
 pub use overlay::acting_banner;
 #[cfg(windows)]
 pub use pipe::Pipe;
+#[cfg(windows)]
+pub use pipe_io::PipeClient;
 
 /// Wraps any operating system error.
 #[cfg(windows)]

@@ -11,6 +11,9 @@ pub enum DriverError {
     /// The request was refused before touching anything.
     #[error("rejected: {0}")]
     Rejected(#[from] Reject),
+    /// Nothing on screen could say the agent is about to act, so it did not.
+    #[error("not run, no visible indicator: {0}")]
+    NoIndicator(String),
     /// The operating system call failed.
     #[error("operating system error: {0}")]
     Os(String),
