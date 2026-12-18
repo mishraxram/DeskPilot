@@ -24,7 +24,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 
 | Gap | Reason |
 |---|---|
-| Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner, started 2026-12-18: the VM runs and the UIA tree spike passed. The overlay spike and the 15 Windows tasks have not run on Windows, so the Phase 0 gate stays open. |
+| Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner, started 2026-12-18: the VM runs and the UIA tree spike passed. The 15 Windows tasks fail cleanly in the VM. The overlay spike has not run on Windows, so Phase 0 stays open and is not tagged. |
 | Store apps on Windows | `driver-windows` refuses every `applicationframehost.exe` window, because it cannot yet tell which app is inside. |
 | Unlabelled OTP or PIN | Neither driver detects one by value; only card numbers are caught that way. Password and secret-named fields are redacted. |
 | `deskpilotd` and `deskpilot mcp` on Windows | Built over a named pipe limited to the current user. Windows 11 VM runs (`benchmarks.md`, 2026-12-18) passed observe, click_element, press_key and type_text through the daemon, and a second account was refused. The audit log takes its folder's permissions there. |
@@ -38,8 +38,8 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |
 | `TypeText` on X11 | Replaces the whole field through AT-SPI `EditableText`; no insert at cursor. |
 | Files in Thunar icon view | Not exposed over AT-SPI (`benchmarks.md`). Use list view or the file system. |
-| `deskpilot doctor` on Windows | Checks UI Automation, elevation and the daemon pipe. Compiled for Windows, not yet run in the Windows VM, so detected only. |
-| Windows release binaries | `release.yml` builds Linux and Windows. No release is published yet, and the built Windows binaries have not been run in the Windows VM. |
+| `deskpilot doctor` on Windows | Checks UI Automation, elevation and the daemon pipe. Windows 11 VM runs passed without and with the daemon (`benchmarks.md`, 2026-12-18). Elevated runs are not tested. |
+| Windows release binaries | `release.yml` builds Linux and Windows. No release is published yet. The C runtime is linked statically, because the first CI build did not start on a clean Windows 11. In the VM, only `doctor` and daemon start-up were run with the CI binaries, not `act`. |
 | Wayland | Input and screen access go through portals; a separate driver after v1. No XWayland workaround. |
 | Overlay on Kali | Transparency probably needs the Xfce compositor. Untested; fallback is a small borderless window. |
 | Global hotkey on Linux | The chosen crate supports X11 only. |

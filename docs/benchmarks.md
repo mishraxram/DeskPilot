@@ -273,3 +273,20 @@ Same VM image (Windows 11 Enterprise LTSC Eval 26100.1742, 1280x800, no network,
 | banner at 125% | visible and readable in a screendump; its height stays 40 physical pixels |
 
 Not checked: multi-monitor (Windows saw one screen in this VM), other capture APIs (DXGI duplication, Windows Graphics Capture), an elevated daemon with a normal client, a real banner-window failure, pause on user input, apps other than the HTA page.
+
+## 2026-12-18: release binaries and eval floor, Windows 11 VM
+
+Windows 11 Enterprise LTSC Eval 26100.1742, no network, no model, one run per row. Release binaries are the
+CI (MSVC) artifacts of commit `1286501`, run 50334995628. The eval row used a GNU cross-built `xtask`
+(commit not recorded) with `evals/` copied to its built-in source path. The boot for the `doctor` rows was
+not under `-snapshot`.
+
+| Check | Result |
+|---|---|
+| Earlier CI binary without static C runtime | did not start: `VCRUNTIME140.dll` not found |
+| `doctor`, no daemon | exit 0; UI Automation ok, not elevated, daemon warning |
+| `deskpilotd --app mshta.exe`, then `doctor` | exit 0; `deskpilotd is listening`; daemon log shows no errors |
+| 15 Windows tasks, empty agent | 0 passed, 0 runner errors |
+
+Not checked with the CI binaries: `act`, `deskpilot mcp`, the ACTING banner. The empty-agent row is a floor,
+not a benchmark result.
