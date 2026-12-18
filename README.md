@@ -1,0 +1,44 @@
+# DeskPilot
+
+[![ci](https://github.com/mishraxram/DeskPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/mishraxram/DeskPilot/actions/workflows/ci.yml)
+
+A desktop agent, written in Rust, for real tasks in real apps on Linux (X11) and Windows.
+
+**Status: early development, not ready for daily use.** It runs on Kali X11 in a test VM. Windows has only a
+mock driver.
+
+## Goals
+- Act on elements by role and name, with pixels only as a last resort
+- Keep the policy in code between the model and the desktop
+- Check the result of every step
+- Make repeated tasks cheap, and support a local mode
+
+## How it works
+```
+MCP client -> deskpilot mcp -> deskpilotd (policy, approval, audit) -> driver -> app
+```
+
+## What has been tested
+On Kali X11: reading the accessibility tree (Mousepad, Thunar), click and type (Mousepad), and typing through
+MCP with a human approving in the terminal. See [`docs/PLATFORM_MATRIX.md`](docs/PLATFORM_MATRIX.md) and
+[`docs/benchmarks.md`](docs/benchmarks.md) for how often and under which conditions.
+
+Not built yet: the Esc-Esc kill switch, pause on your input, the on-screen indicator, the vision fallback and skills.
+
+## Try it (test VM only)
+Needs a Linux X11 session with AT-SPI running.
+
+```sh
+cargo build --release -p cli
+./target/release/deskpilotd --mode review --app mousepad
+```
+
+Then add `deskpilot mcp` as a stdio MCP server in your client. The default mode is `dry-run`, which changes nothing.
+
+## Safety
+External and high-impact actions need your confirmation, and no answer means no. Every action is written to a
+local audit log. Read [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) before trusting it with anything.
+
+## Documents
+[Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md) ·
+[Security](SECURITY.md)
