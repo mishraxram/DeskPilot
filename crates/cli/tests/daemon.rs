@@ -239,6 +239,18 @@ fn ask_then(early: &[&str], late: Option<&'static str>, esc_esc: bool) -> Approv
     approver.ask(&action(Duration::from_millis(50)))
 }
 
+#[test]
+fn a_stop_before_the_prompt_waits_for_nothing() {
+    let safety = Safety::default();
+    safety.stop();
+    let (_send, lines) = mpsc::channel();
+    let mut approver = TerminalApprover::new(lines, Vec::new(), safety);
+    let start = std::time::Instant::now();
+    let answer = approver.ask(&action(Duration::from_secs(10)));
+    assert_eq!(answer, Approval::Stopped);
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
 /// A terminal whose user types only after something was shown.
 struct Screen {
     send: Sender<String>,
