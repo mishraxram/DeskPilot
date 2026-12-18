@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use contract::{Action, ActionKind, AppScope, Expectation, Observation, Role, Target};
     use contract::{TaskId, WindowId};
     use driver_x11::X11Driver;
-    use policy::{Approval, Approver, Driver, Mode, Outcome, Policy, Proposal};
+    use policy::{Approval, Approver, Driver, Mode, Outcome, Policy, Proposal, Safety};
 
     /// Time the user gets to click the app window again.
     const REFOCUS: Duration = Duration::from_secs(5);
@@ -50,7 +50,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let scope = AppScope { apps: vec![app] };
-    let mut driver = X11Driver::new()?;
+    let safety = Safety::default();
+    let mut driver = X11Driver::new(safety.clone(), || println!("stopped by Esc Esc"))?;
     // The terminal running this is still the active window.
     let apps = vec![terminal];
     let refused = driver.observe(&AppScope { apps }).err();
@@ -62,7 +63,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Box::new(Terminal),
         TaskId(1),
         timeout,
-    );
+    )
+    .guarded(safety);
 
     // Observe, propose one step on the first element of `role`, ask, then act.
     let mut step = |role: Role,
@@ -95,8 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("not run");
             return Ok(());
         };
-        println!("click the app window now");
-        sleep(REFOCUS);
+        // No click here: touching the mouse now would pause the agent.
         println!("driver: {:?}", driver.act(&approved));
         Ok(())
     };

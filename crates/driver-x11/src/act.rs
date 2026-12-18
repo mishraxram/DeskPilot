@@ -51,6 +51,8 @@ impl X11Driver {
             return Err(Reject::WindowChanged.into());
         }
 
+        // Last look for Esc Esc or the user before anything is sent.
+        approved.check_interrupt()?;
         // The element ids expire as soon as anything is sent.
         self.last = None;
         match &action.kind {
@@ -61,7 +63,9 @@ impl X11Driver {
                 ctrl,
                 alt,
                 shift,
-            } => self.x11.press(key, ctrl, alt, shift),
+            } => self
+                .x11
+                .press(key, ctrl, alt, shift, || approved.check_interrupt()),
         }
     }
 }

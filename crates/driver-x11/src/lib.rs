@@ -4,6 +4,7 @@
 mod act;
 mod keys;
 mod map;
+mod monitor;
 mod walk;
 mod window;
 
@@ -12,7 +13,7 @@ use std::collections::HashSet;
 use atspi::{AccessibilityConnection, ObjectRefOwned};
 use contract::{ActionId, AppScope, Observation, ObservationId, Reject};
 use futures_lite::future::block_on;
-use policy::{ApprovedAction, Driver, DriverError};
+use policy::{ApprovedAction, Driver, DriverError, Safety};
 
 /// The driver for one X11 desktop session.
 pub struct X11Driver {
@@ -25,8 +26,10 @@ pub struct X11Driver {
 }
 
 impl X11Driver {
-    /// Connects to the X server and the accessibility bus.
-    pub fn new() -> Result<Self, DriverError> {
+    /// Connects to the X server and the accessibility bus, and starts watching the
+    /// keyboard and mouse. `safety` must be the one the policy is guarded by.
+    pub fn new(safety: Safety, on_stop: impl Fn() + Send + 'static) -> Result<Self, DriverError> {
+        monitor::start(safety, on_stop)?;
         Ok(Self {
             bus: block_on(AccessibilityConnection::new()).map_err(os)?,
             x11: window::X11::connect()?,
