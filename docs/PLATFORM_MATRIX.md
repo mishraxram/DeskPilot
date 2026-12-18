@@ -1,6 +1,6 @@
 # DeskPilot platform matrix
 
-Status: 2026-12-18. **Tested on Kali X11 in the test VM: `observe` (Mousepad, Thunar) and `act` click and type (Mousepad only, one run, see `benchmarks.md`), the refusal of a window owned by the driver's own process (one run), and MCP to daemon with a human terminal approval (`type_text` only, one run). On Windows 11 only `observe` is tested (classic Notepad and one secret-field page, see `benchmarks.md`); `act` is not built.**
+Status: 2026-12-18. **Tested on Kali X11 in the test VM: `observe` (Mousepad, Thunar) and `act` click and type (Mousepad only, one run, see `benchmarks.md`), the refusal of a window owned by the driver's own process (one run), and MCP to daemon with a human terminal approval (`type_text` only, one run). On Windows 11 the driver's `observe` (classic Notepad, one secret-field page) and `act` (one HTA page, scripted approvals) are tested, see `benchmarks.md`; no daemon or CLI path acts on Windows.**
 
 Cells are `detected / tested`. "Detected" = what `deskpilot doctor` reports. It reports the session, X server and XTEST, AT-SPI, notifications and the daemon socket; rows it does not probe are not "detected" by it.
 "Tested" = passed on a real desktop. CI and Xvfb runs do not count. `no` = not tested.
@@ -10,9 +10,9 @@ Cells are `detected / tested`. "Detected" = what `deskpilot doctor` reports. It 
 |---|---|---|---|---|---|
 | Session and OS detection (doctor) | plan / no | plan / no | yes / no | yes / no | yes / no |
 | observe (accessibility tree) | plan / no | plan / yes | plan / yes | plan / no | unsup / no |
-| click_element | plan / no | plan / no | plan / yes | plan / no | unsup / no |
-| type_text, press_key | plan / no | plan / no | plan / type yes, key no | plan / no | unsup / no |
-| Stale and wrong-window reject | plan / no | plan / no | plan / window yes, stale no | plan / no | unsup / no |
+| click_element | plan / no | plan / driver only | plan / yes | plan / no | unsup / no |
+| type_text, press_key | plan / no | plan / driver only (key: Tab) | plan / type yes, key no | plan / no | unsup / no |
+| Stale and wrong-window reject | plan / no | plan / stale yes, window no | plan / window yes, stale no | plan / no | unsup / no |
 | Acting indicator | plan / no | plan / no | plan / notification yes, banner log only | plan / no | unsup / no |
 | Terminal approval | plan / no | plan / no | plan / yes | plan / no | unsup / no |
 | Esc-Esc and pause on user input | plan / no | plan / no | plan / Esc-Esc yes, pause no | plan / no | unsup / no |
