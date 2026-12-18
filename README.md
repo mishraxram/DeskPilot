@@ -28,7 +28,7 @@ Esc twice stops the daemon from acting, and your own input pauses it (Kali X11 o
 tested on a real desktop).
 
 While it acts, the daemon shows an ACTING banner in its terminal and a desktop notification (on Windows a small
-on-screen banner instead, seen in one VM run).
+on-screen banner instead, seen in one VM run). If it cannot be shown, the action is not run.
 
 Not built yet: the on-screen overlay, the vision fallback and skills.
 

@@ -202,12 +202,12 @@ fn linux(facts: &Facts, report: &mut Report) {
         Some(Ok(false)) => report.add(
             "notifications",
             Status::Warn,
-            "no service; the ACTING indicator shows only in the daemon's terminal",
+            "no service; every action is refused, as the ACTING indicator cannot be shown",
         ),
         Some(Err(e)) => report.add(
             "notifications",
             Status::Warn,
-            format!("cannot check ({e:?}); keep the daemon's terminal visible"),
+            format!("cannot check ({e:?}); actions are refused if no notification can be shown"),
         ),
         None => {}
     }
