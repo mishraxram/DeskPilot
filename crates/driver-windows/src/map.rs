@@ -1,7 +1,7 @@
 //! Turns UI Automation control types into contract roles. Plain code with no
 //! Windows calls, so its tests run on every OS.
 
-use contract::{Rect, Role};
+use contract::{Rect, Role, has_card_number, is_secret_name};
 
 /// Control type ids start here; the names below follow in id order.
 const FIRST_ID: i32 = 50000;
@@ -61,6 +61,8 @@ pub(crate) fn role(id: i32, editable: bool) -> Option<Role> {
         // A read-only document is page text, not a control.
         "Document" if editable => Some(Role::TextField),
         "Hyperlink" => Some(Role::Link),
+        // A text run is data to read, never a target.
+        "Text" => Some(Role::Text),
         "Menu" | "MenuBar" | "MenuItem" => Some(Role::MenuItem),
         "TabItem" => Some(Role::Tab),
         "TreeItem" => Some(Role::TreeItem),
@@ -69,9 +71,16 @@ pub(crate) fn role(id: i32, editable: bool) -> Option<Role> {
     }
 }
 
-/// An unnamed image or menu container tells the planner nothing.
+/// An unnamed image, menu container or text run tells the planner nothing.
 pub(crate) fn keep(role: Role, name: &str) -> bool {
-    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem))
+    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
+}
+
+/// True when a control, or the words it shows, must never be read.
+pub(crate) fn is_secret(is_password: bool, kind: i32, name: &str) -> bool {
+    // A card number is only expected in a page's own words, not in a control's label.
+    let text_like = matches!(type_name(kind), "Text" | "Document");
+    is_password || is_secret_name(name) || (text_like && has_card_number(name))
 }
 
 /// Screen box of a control; None when it has no area.
@@ -97,7 +106,7 @@ mod tests {
         assert_eq!(role(50019, false), Some(Role::Tab));
         assert_eq!(role(50030, true), Some(Role::TextField));
         assert_eq!(role(50030, false), None);
-        assert_eq!(role(50020, false), None);
+        assert_eq!(role(50020, false), Some(Role::Text));
         assert_eq!(role(1, false), None);
         assert_eq!(type_name(50033), "Pane");
         assert_eq!(type_name(49999), "Unknown");
@@ -110,5 +119,14 @@ mod tests {
         assert!(bounds(-8, -8, 3, 5).is_some());
         assert!(!keep(Role::MenuItem, ""));
         assert!(keep(Role::Button, ""));
+        assert!(!keep(Role::Text, ""));
+    }
+
+    #[test]
+    fn secret_nodes_and_secret_text_are_flagged() {
+        assert!(is_secret(true, 50020, ""));
+        assert!(is_secret(false, 50026, "Password"));
+        assert!(is_secret(false, 50020, "Code sent to 4111 1111 1111 1111"));
+        assert!(!is_secret(false, 50020, "Order 1234 saved"));
     }
 }

@@ -5,7 +5,7 @@ use atspi::proxy::component::ComponentProxy;
 use atspi::proxy::text::TextProxy;
 use atspi::zbus;
 use atspi::{AtspiError, CoordType, ObjectRefOwned, Role as AtRole, State};
-use contract::{Element, ElementId, PathStep, WindowId};
+use contract::{Element, ElementId, PathStep, Role, WindowId};
 use futures_lite::future::zip;
 use policy::DriverError;
 
@@ -29,11 +29,13 @@ pub(crate) async fn read(
     let mut elements = Vec::new();
     // The live node of each element, at the same index.
     let mut found = Vec::new();
+    // Page text waits here, so it can go after the controls.
+    let mut page = Vec::new();
     let mut nodes = 0;
     let mut truncated = false;
     while let Some((object, index, mut path)) = todo.pop() {
         nodes += 1;
-        if nodes > MAX_NODES || elements.len() >= MAX_ELEMENTS {
+        if nodes > MAX_NODES || elements.len() + page.len() >= MAX_ELEMENTS {
             truncated = true;
             break;
         }
@@ -41,8 +43,14 @@ pub(crate) async fn read(
         match visit(bus, &object, elements.len(), index, &mut path).await {
             Ok((element, children)) => {
                 if let Some(element) = element {
-                    elements.push(element);
-                    found.push(object);
+                    match element.role {
+                        // Text is data to read, never a target, so it comes last.
+                        Role::Text => page.push((element, object.clone())),
+                        _ => {
+                            elements.push(element);
+                            found.push(object);
+                        }
+                    }
                 }
                 if path.len() < MAX_DEPTH {
                     // Number before filtering, so an index counts every child.
@@ -59,6 +67,7 @@ pub(crate) async fn read(
             Err(_) => truncated = true,
         }
     }
+    truncated |= contract::append_text(page, &mut elements, &mut found);
     Ok((elements, truncated, found))
 }
 
@@ -127,7 +136,16 @@ async fn visit(
         return Ok((None, children));
     };
     // Some apps pad names with spaces to align shortcuts.
-    let name = node.name().await?.trim().to_owned();
+    let mut name = node.name().await?.trim().to_owned();
+    // A page text run keeps its words in the Text interface, not always in its name.
+    // shortcut: one more D-Bus call per text run; read it in the same pass if p95 hurts.
+    if role == Role::Text {
+        let words = text(bus, &node).await.unwrap_or_default();
+        let words = words.trim();
+        if !words.is_empty() {
+            name = words.to_owned();
+        }
+    }
     if !map::keep(role, &name) {
         return Ok((None, children));
     }
@@ -135,6 +153,10 @@ async fn visit(
         step.name.clone_from(&name);
     }
     let secret = map::is_secret(at_role, &name);
+    // A secret text run is never listed; a secret field still is, so the plan can refuse it.
+    if role == Role::Text && map::inside(secret, vec![name.as_str()]).is_empty() {
+        return Ok((None, children));
+    }
     // A secret field's text is never even asked for.
     let wants_value = role == contract::Role::TextField && !secret && at_role != AtRole::SpinButton;
     let value = async {

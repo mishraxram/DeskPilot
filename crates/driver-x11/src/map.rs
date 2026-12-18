@@ -12,6 +12,10 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
         AtRole::Button | AtRole::ToggleButton | AtRole::PushButtonMenu => Role::Button,
         AtRole::Entry | AtRole::PasswordText | AtRole::SpinButton => Role::TextField,
         AtRole::Text if states.contains(State::Editable) => Role::TextField,
+        // Everything else that carries words is page text: data to read, never a target.
+        AtRole::Text | AtRole::Label | AtRole::Static | AtRole::Paragraph | AtRole::Alert => {
+            Role::Text
+        }
         AtRole::Link => Role::Link,
         AtRole::Menu | AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => {
             Role::MenuItem
@@ -25,9 +29,17 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
     })
 }
 
-/// False for an entry that has no name to pick it by: an empty cell or menu slot.
+/// False for an entry that has no name to pick it by: an empty cell, menu slot or text run.
 pub(crate) fn keep(role: Role, name: &str) -> bool {
-    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem))
+    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
+}
+
+/// The words worth reading under a node: none at all when the node is secret.
+pub(crate) fn inside(secret: bool, texts: Vec<&str>) -> Vec<&str> {
+    match secret {
+        true => Vec::new(),
+        false => texts,
+    }
 }
 
 /// The screen box, or None when AT-SPI reports no real size or place.
@@ -67,9 +79,28 @@ mod tests {
 
     #[test]
     fn only_editable_text_is_a_field() {
-        assert_eq!(role(AtRole::Text, showing()), None);
+        assert_eq!(role(AtRole::Text, showing()), Some(Role::Text));
         let editable = showing() | StateSet::new(State::Editable);
         assert_eq!(role(AtRole::Text, editable), Some(Role::TextField));
+    }
+
+    #[test]
+    fn page_text_is_listed_as_text() {
+        for kind in [
+            AtRole::Label,
+            AtRole::Static,
+            AtRole::Paragraph,
+            AtRole::Alert,
+        ] {
+            assert_eq!(role(kind, showing()), Some(Role::Text));
+        }
+        assert!(!keep(Role::Text, ""));
+    }
+
+    #[test]
+    fn nothing_inside_a_secret_node_is_read() {
+        assert!(inside(true, vec!["4821"]).is_empty());
+        assert_eq!(inside(false, vec!["Saved"]), ["Saved"]);
     }
 
     #[test]

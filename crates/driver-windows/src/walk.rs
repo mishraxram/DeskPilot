@@ -1,6 +1,6 @@
 //! Reads the control tree of one window.
 
-use contract::{Element, ElementId, PathStep, Role, is_secret_name, is_secret_value};
+use contract::{Element, ElementId, PathStep, Role, is_secret_value};
 use policy::DriverError;
 use uiautomation::patterns::UIValuePattern;
 use uiautomation::{UIAutomation, UIElement, UITreeWalker};
@@ -38,10 +38,12 @@ pub(crate) fn read(ui: &UIAutomation, root: UIElement) -> Result<Tree, DriverErr
     }];
     let mut elements = Vec::new();
     let mut nodes = Vec::new();
+    // Page text waits here, so it can go after the controls.
+    let mut page = Vec::new();
     let mut truncated = false;
     let mut visited = 0;
     while let Some(Pending { node, mut path }) = stack.pop() {
-        if elements.len() >= MAX_ELEMENTS || visited >= MAX_NODES {
+        if elements.len() + page.len() >= MAX_ELEMENTS || visited >= MAX_NODES {
             truncated = true;
             break;
         }
@@ -50,8 +52,14 @@ pub(crate) fn read(ui: &UIAutomation, root: UIElement) -> Result<Tree, DriverErr
         match visit(&node, elements.len(), &mut path) {
             Ok((element, is_secret)) => {
                 if let Some(element) = element {
-                    elements.push(element);
-                    nodes.push(node.clone());
+                    match element.role {
+                        // Text is data to read, never a target, so it comes last.
+                        Role::Text => page.push((element, node.clone())),
+                        _ => {
+                            elements.push(element);
+                            nodes.push(node.clone());
+                        }
+                    }
                 }
                 secret = is_secret;
             }
@@ -79,6 +87,7 @@ pub(crate) fn read(ui: &UIAutomation, root: UIElement) -> Result<Tree, DriverErr
             stack.push(Pending { node: child, path });
         }
     }
+    truncated |= contract::append_text(page, &mut elements, &mut nodes);
     Ok(Tree {
         elements,
         nodes,
@@ -126,7 +135,7 @@ fn visit(
     let kind = type_id(node)?;
     let name = node.get_name()?.trim().to_owned();
     // A failed question counts as "yes, it is a password".
-    let secret = node.is_password().unwrap_or(true) || is_secret_name(&name);
+    let secret = map::is_secret(node.is_password().unwrap_or(true), kind, &name);
     if node.is_offscreen()? {
         return Ok((None, secret));
     }
