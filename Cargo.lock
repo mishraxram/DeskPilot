@@ -370,6 +370,7 @@ dependencies = [
  "contract",
  "core",
  "driver-mock",
+ "driver-windows",
  "driver-x11",
  "mcp",
  "policy",

@@ -1,27 +1,19 @@
 //! The daemon: it owns the policy and the driver, and asks you to approve.
 
-#[cfg(unix)]
 fn main() -> anyhow::Result<()> {
     daemon::run()
 }
 
-#[cfg(not(unix))]
-fn main() -> anyhow::Result<()> {
-    anyhow::bail!("deskpilotd runs on Linux only so far; see docs/ROADMAP.md")
-}
-
-#[cfg(unix)]
 mod daemon {
     use std::fs::{File, OpenOptions};
     use std::io::BufRead;
-    use std::os::unix::fs::OpenOptionsExt;
     use std::path::PathBuf;
     use std::sync::mpsc;
     use std::time::Duration;
 
     use anyhow::Context;
     use clap::{Parser, ValueEnum};
-    use cli::{Audited, Daemon, Indicated, TerminalApprover, desktop_notify};
+    use cli::{Audited, Daemon, Indicated, TerminalApprover};
     use contract::{AppScope, TaskId};
     use policy::{Mode, Policy, Safety};
 
@@ -50,10 +42,12 @@ mod daemon {
 
     pub fn run() -> anyhow::Result<()> {
         let args = Args::parse();
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-            .context("XDG_RUNTIME_DIR is not set; no safe place for the socket")?;
-        let socket = PathBuf::from(runtime).join("deskpilot.sock");
-        let listener = cli::bind(&socket).with_context(|| format!("{}", socket.display()))?;
+        let socket = cli::default_socket()?;
+        #[cfg(unix)]
+        let listener = cli::bind(&socket);
+        #[cfg(windows)]
+        let listener = driver_windows::Pipe::create(&socket.to_string_lossy());
+        let listener = listener.with_context(|| format!("{}", socket.display()))?;
         let audit = open_log(&args.audit)?;
 
         let (send, lines) = mpsc::channel();
@@ -81,22 +75,38 @@ mod daemon {
         let policy = policy.guarded(safety.clone());
 
         // Any line but "yes" refuses, so an open question ends at once on a stop.
-        let driver = driver_x11::X11Driver::new(safety, move || {
+        let on_stop = move || {
             println!("\nstopped by Esc Esc: restart deskpilotd to go on");
             let _ = stopped.send("stop".to_owned());
-        })?;
-        let driver = Indicated::new(Box::new(driver), std::io::stdout(), desktop_notify());
+        };
+        // The second half of each pair is the indicator on screen.
+        #[cfg(unix)]
+        let (driver, notify) = (
+            driver_x11::X11Driver::new(safety, on_stop)?,
+            cli::desktop_notify(),
+        );
+        #[cfg(windows)]
+        let (driver, notify) = (
+            driver_windows::WindowsDriver::new(safety, on_stop)?,
+            driver_windows::acting_banner(),
+        );
+        let driver = Indicated::new(Box::new(driver), std::io::stdout(), notify);
         let mut daemon = Daemon::new(Box::new(driver), policy, audit);
         println!("listening on {}", socket.display());
+        #[cfg(unix)]
         cli::serve(listener, &mut daemon);
+        #[cfg(windows)]
+        listener.serve(|client| cli::answer(client, &mut daemon))?;
         Ok(())
     }
 
     fn open_log(path: &PathBuf) -> anyhow::Result<File> {
-        OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
+        let mut options = OpenOptions::new();
+        options.append(true).create(true);
+        // On Windows the file takes the permissions of its folder.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options
             .open(path)
             .with_context(|| format!("audit log {}", path.display()))
     }

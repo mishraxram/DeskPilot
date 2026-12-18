@@ -16,7 +16,8 @@ struct Cli {
 enum Command {
     /// Serve MCP on stdin and stdout, forwarding to a running deskpilotd.
     Mcp {
-        /// Daemon socket. Default: $XDG_RUNTIME_DIR/deskpilot.sock.
+        /// Daemon socket. Default: $XDG_RUNTIME_DIR/deskpilot.sock, or
+        /// \\.\pipe\deskpilot-%USERNAME% on Windows.
         #[arg(long)]
         socket: Option<PathBuf>,
     },
@@ -30,7 +31,10 @@ enum Command {
 
 fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
-        Command::Mcp { socket } => mcp(socket),
+        Command::Mcp { socket } => {
+            let socket = socket.map_or_else(cli::default_socket, Ok)?;
+            Ok(mcp::serve_stdio(socket)?)
+        }
         Command::Doctor { json } => {
             let report = cli::doctor::report(&cli::doctor::probe());
             if json {
@@ -44,22 +48,4 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
     }
-}
-
-#[cfg(unix)]
-fn mcp(socket: Option<PathBuf>) -> anyhow::Result<()> {
-    let socket = match socket {
-        Some(path) => path,
-        None => {
-            let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-                .ok_or_else(|| anyhow::anyhow!("XDG_RUNTIME_DIR is not set; pass --socket"))?;
-            PathBuf::from(runtime).join("deskpilot.sock")
-        }
-    };
-    Ok(mcp::serve_stdio(socket)?)
-}
-
-#[cfg(not(unix))]
-fn mcp(_socket: Option<PathBuf>) -> anyhow::Result<()> {
-    anyhow::bail!("deskpilot mcp runs on Linux only so far; see docs/ROADMAP.md")
 }

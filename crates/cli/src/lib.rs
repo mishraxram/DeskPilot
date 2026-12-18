@@ -2,6 +2,7 @@
 
 mod approve;
 pub mod doctor;
+mod endpoint;
 mod indicate;
 mod line;
 #[cfg(unix)]
@@ -11,6 +12,7 @@ mod serve;
 mod socket;
 
 pub use approve::{Audited, TerminalApprover};
+pub use endpoint::default_socket;
 pub use indicate::{Indicated, Notify};
 pub use line::{answer, read_request};
 #[cfg(unix)]
