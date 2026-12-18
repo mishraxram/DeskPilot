@@ -96,8 +96,11 @@ fn create() -> windows::core::Result<HWND> {
         )?;
         // A layered window stays invisible until its opacity is set.
         SetLayeredWindowAttributes(window, COLORREF(0), 230, LWA_ALPHA)?;
-        // Keeps the banner out of screenshots. Older Windows cannot, and then we carry on.
-        let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+        // Keeps the banner out of screenshots. Older Windows cannot, and then we carry on,
+        // because a banner in a picture is better than no banner.
+        if let Err(e) = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE) {
+            eprintln!("deskpilot: the ACTING banner will show up in screenshots: {e}");
+        }
         Ok(window)
     }
 }
