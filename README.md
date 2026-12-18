@@ -6,7 +6,7 @@ A desktop agent, written in Rust, for real tasks in real apps on Linux (X11) and
 
 **Status: early development, not ready for daily use.** It runs on Kali X11 in a test VM. On Windows 11 the
 driver can read the screen and act (tested in a VM). The Windows daemon, `deskpilot mcp` and the ACTING banner passed one VM run
-(observe, click, approval typed in the console; limits in `docs/benchmarks.md`).
+(observe, click, approval typed by the test agent, so no human gate is proven; limits in `docs/benchmarks.md`).
 
 ## Goals
 - Act on elements by role and name, with pixels only as a last resort

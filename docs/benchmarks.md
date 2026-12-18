@@ -242,7 +242,7 @@ Not checked: `WindowChanged`, held-key release after Esc Esc, keys other than Ta
 
 ## 2026-12-18: daemon, MCP and ACTING banner, Windows 11 VM
 
-Windows 11 Enterprise LTSC Eval 26100.1742 VM, 100% scaling, no network, no model. Release cross build of commit `143b716`. Target: an HTA page under `mshta.exe`, review mode. Two runs. Approval typed into the daemon console through the VM keyboard.
+Windows 11 Enterprise LTSC Eval 26100.1742 VM, 100% scaling, no network, no model. Release cross build of commit `143b716`. Target: an HTA page under `mshta.exe`, review mode. Two runs. Claude typed the approval into the daemon console through QEMU keyboard input, so these runs prove no human gate.
 
 | Check | Result |
 |---|---|
