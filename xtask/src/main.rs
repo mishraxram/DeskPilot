@@ -1,5 +1,6 @@
-//! Build tasks: `cargo xtask ci` and `cargo xtask eval --os <linux|windows>`.
+//! Build tasks: `cargo xtask ci`, `dist` and `eval --os <linux|windows>`.
 
+mod dist;
 mod eval;
 
 use std::process::{Command, ExitCode};
@@ -25,10 +26,13 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
         ["ci"] => ci(),
+        ["dist"] => dist::dist(),
         ["eval", "--os", "linux"] => eval::eval(Os::Linux),
         ["eval", "--os", "windows"] => eval::eval(Os::Windows),
         _ => {
-            eprintln!("usage: cargo xtask ci | cargo xtask eval --os <linux|windows>");
+            eprintln!(
+                "usage: cargo xtask ci | cargo xtask dist | cargo xtask eval --os <linux|windows>"
+            );
             ExitCode::FAILURE
         }
     }

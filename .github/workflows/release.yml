@@ -1,0 +1,23 @@
+name: release
+# A v* tag makes a draft release. A manual run only builds and uploads the files.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  linux:
+    # Old glibc on purpose, so the binaries start on Kali and older Debian and Ubuntu.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo xtask dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deskpilot-linux
+          path: target/dist/
+      - if: github.ref_type == 'tag'
+        run: gh release create "$GITHUB_REF_NAME" target/dist/* --draft --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
