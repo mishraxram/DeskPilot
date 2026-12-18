@@ -73,20 +73,29 @@ impl X11 {
                 .xtest_fake_input(kind, detail, 0, self.root, 0, 0, 0);
             cookie.map_err(os)?.check().map_err(os)
         };
-        let mut pressed = Vec::new();
-        let result = codes.iter().try_for_each(|&detail| {
-            // A stop between two keys sends no further key.
-            check()?;
-            pressed.push(detail);
-            send(KEY_PRESS_EVENT, detail)
-        });
-        // Every release is tried, so no key stays held after a failure.
-        let mut released = Ok(());
-        for detail in pressed.into_iter().rev() {
-            released = released.and(send(KEY_RELEASE_EVENT, detail));
-        }
-        result.and(released)
+        chord(&codes, check, send)
     }
+}
+
+/// Presses `codes` in order, then releases every key it pressed, last first.
+fn chord(
+    codes: &[u8],
+    check: impl Fn() -> Result<(), contract::Reject>,
+    send: impl Fn(u8, u8) -> Result<(), DriverError>,
+) -> Result<(), DriverError> {
+    let mut pressed = Vec::new();
+    let result = codes.iter().try_for_each(|&detail| {
+        // A stop between two keys sends no further key.
+        check()?;
+        pressed.push(detail);
+        send(KEY_PRESS_EVENT, detail)
+    });
+    // Every release is tried, so no key stays held after a failure.
+    let mut released = Ok(());
+    for detail in pressed.into_iter().rev() {
+        released = released.and(send(KEY_RELEASE_EVENT, detail));
+    }
+    result.and(released)
 }
 
 #[cfg(test)]
@@ -99,6 +108,31 @@ mod tests {
         assert_eq!(keysym(Key::Char('a')), Some(0x61));
         assert_eq!(keysym(Key::Arrow), None);
         assert_eq!(keysym(Key::Char('भ')), None);
+    }
+
+    #[test]
+    fn a_stop_in_the_middle_of_a_chord_releases_what_was_pressed() {
+        let checks = std::cell::Cell::new(0);
+        let sent = std::cell::RefCell::new(Vec::new());
+        let result = chord(
+            &[37, 38],
+            || {
+                checks.set(checks.get() + 1);
+                match checks.get() {
+                    1 => Ok(()),
+                    _ => Err(contract::Reject::Stopped),
+                }
+            },
+            |kind, code| {
+                sent.borrow_mut().push((kind, code));
+                Ok(())
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(
+            *sent.borrow(),
+            [(KEY_PRESS_EVENT, 37), (KEY_RELEASE_EVENT, 37)]
+        );
     }
 
     #[test]
