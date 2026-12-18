@@ -182,3 +182,19 @@ The one refusal was not reproduced and its cause is not proven. Two candidates:
   A real keyboard would hit this too.
 - Test noise: the monitor also counts pointer motion, so the host pointer moving over the VM window
   pauses the step.
+
+## 2026-12-18: ACTING indicator, Kali X11 VM
+
+Kali 2026.3 guest, xfce4-notifyd, no model. QEMU ran without KVM (software emulation), so no
+timings are recorded. Commit: the one that adds this section.
+
+| Check | Result |
+|---|---|
+| `type_text` in Mousepad, approved with `yes` | 1 / 1 `verified` |
+| Terminal banner: `ACTING: type into TextField "" in "mousepad"`, then `ACTING ended` | pass |
+| Desktop notification on screen during the step (screenshot and `dbus-monitor`) | pass |
+| The notification did not take focus (the step still verified) | pass |
+
+Also seen: while Mousepad showed its "restore previous session" dialog, `observe` failed with
+`mousepad has no accessible window matching the active one`. After the dialog was answered it
+worked. The cause was not investigated.

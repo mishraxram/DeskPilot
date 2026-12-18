@@ -42,13 +42,7 @@ impl<W: Write> Approver for TerminalApprover<W> {
             return Approval::No;
         }
         match self.lines.recv_timeout(action.timeout) {
-            Ok(line) if line == "yes" => {
-                // No visible indicator, no action.
-                match writeln!(self.out, ">>> ACTING <<<") {
-                    Ok(()) => Approval::Yes,
-                    Err(_) => Approval::No,
-                }
-            }
+            Ok(line) if line == "yes" => Approval::Yes,
             Ok(_) | Err(RecvTimeoutError::Disconnected) => Approval::No,
             Err(RecvTimeoutError::Timeout) => Approval::TimedOut,
         }
