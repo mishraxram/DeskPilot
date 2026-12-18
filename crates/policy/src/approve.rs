@@ -3,6 +3,7 @@
 use contract::{Action, AppScope, Observation, Reject, RiskClass, check_target};
 
 use crate::risk::classify;
+use crate::stop::Safety;
 
 /// How much the agent may do on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -47,12 +48,27 @@ pub trait Approver {
 #[derive(Debug)]
 pub struct ApprovedAction {
     action: Action,
+    safety: Safety,
+    /// Input count when the action was allowed.
+    inputs: u64,
 }
 
 impl ApprovedAction {
     /// The action to perform.
     pub fn action(&self) -> &Action {
         &self.action
+    }
+
+    /// Refuse if the user stopped the agent, or used the keyboard or mouse
+    /// since this was allowed. Drivers call it right before sending input.
+    pub fn check_interrupt(&self) -> Result<(), Reject> {
+        if self.safety.is_stopped() {
+            return Err(Reject::Stopped);
+        }
+        if self.safety.inputs() != self.inputs {
+            return Err(Reject::UserInput);
+        }
+        Ok(())
     }
 }
 
@@ -76,7 +92,13 @@ pub(crate) fn authorize(
     scope: &AppScope,
     mode: Mode,
     approver: &mut dyn Approver,
+    safety: &Safety,
 ) -> Result<Outcome, Reject> {
+    if safety.is_stopped() {
+        return Err(Reject::Stopped);
+    }
+    // For steps that run without a question.
+    let mut inputs = safety.inputs();
     if !scope.allows(&seen.window.app) {
         return Err(Reject::OutOfScope);
     }
@@ -95,6 +117,15 @@ pub(crate) fn authorize(
         if answer != Approval::Yes {
             return Ok(Outcome::Denied(answer));
         }
+        if safety.is_stopped() {
+            return Err(Reject::Stopped);
+        }
+        // Typing the answer is user input too: count only what comes after it.
+        inputs = safety.inputs();
     }
-    Ok(Outcome::Run(ApprovedAction { action }))
+    Ok(Outcome::Run(ApprovedAction {
+        action,
+        safety: safety.clone(),
+        inputs,
+    }))
 }

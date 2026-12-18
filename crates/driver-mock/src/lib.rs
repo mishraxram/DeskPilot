@@ -88,6 +88,7 @@ impl Driver for MockDriver {
         if matches!(action.kind, ActionKind::PressKey { .. }) && !live.focused {
             return Err(Reject::NotFocused.into());
         }
+        approved.check_interrupt()?;
         match &action.kind {
             ActionKind::TypeText(text) => live.value = Some(text.clone()),
             ActionKind::Click => self.elements.append(&mut self.on_click),
