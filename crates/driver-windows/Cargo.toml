@@ -17,6 +17,7 @@ policy.workspace = true
 uiautomation = { version = "=0.26.0", features = ["pattern"] }
 windows = { version = "=0.101.0", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",

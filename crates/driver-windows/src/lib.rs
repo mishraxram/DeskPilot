@@ -19,6 +19,8 @@ mod input;
 #[cfg(windows)]
 mod monitor;
 #[cfg(windows)]
+mod overlay;
+#[cfg(windows)]
 mod pipe;
 #[cfg(windows)]
 mod walk;
@@ -27,6 +29,8 @@ mod window;
 
 #[cfg(windows)]
 pub use driver::WindowsDriver;
+#[cfg(windows)]
+pub use overlay::acting_banner;
 #[cfg(windows)]
 pub use pipe::Pipe;
 
