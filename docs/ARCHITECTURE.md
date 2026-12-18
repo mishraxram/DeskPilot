@@ -133,7 +133,7 @@ Limit: an MCP client that has its own shell tool, or any process of the same use
 - The daemon assigns `task_id`, `action_id` and the timeout. MCP callers send none of them. A duplicate is the same daemon request arriving twice.
 - The user sets the task's app allowlist and private-window list in the daemon. `observe` enforces both, so excluded text never reaches a model.
 - Stop signals: a per-OS input monitor (XInput2 raw events on X11, low-level hooks on Windows) that ignores the driver's own injected events. Esc twice is always live, also while a prompt is open. To prove in the spikes.
-- Visible indicator in Phase 1: a driver wrapper (`cli::Indicated`) prints an ACTING banner around every real action and keeps one desktop notification updated. Per action, not per task: the daemon has no task start or end signal. No banner means no action; a failed notification is only logged. On Linux the notification is one D-Bus call with `zbus` (already in the tree through `atspi`). An on-screen overlay comes in Phase 5.
+- Visible indicator in Phase 1: a driver wrapper (`cli::Indicated`) prints an ACTING banner around every real action and keeps one desktop notification updated. Per action, not per task: the daemon has no task start or end signal. No banner means no action; a failed notification is only logged. On Linux the notification is one D-Bus call with `zbus` (already in the tree through `atspi`). On Windows it is a small click-through banner window that asks to be left out of captures. One VM run saw it by polling; click-through and capture exclusion are not tested. The full on-screen overlay comes in Phase 5.
 
 ## 7. Router tiers
 
@@ -263,7 +263,7 @@ Non-Rust parts outside Cargo:
 
 ## Phase 0 simplifications
 
-- No CLI or daemon path uses `driver-windows`, and Windows has no ACTING indicator. It refuses all store apps, and it makes one COM call per property (no UIA cache request yet).
+- `deskpilotd` and `deskpilot mcp` use `driver-windows` with a named pipe and an ACTING banner window, which passed one Windows 11 VM run (`docs/benchmarks.md`). The driver refuses all store apps, and it makes one COM call per property (no UIA cache request yet).
 - `cargo xtask eval --os linux|windows` seeds each task folder and runs its checks, but only against an empty agent. No real agent yet. Web form tasks get their page from a local server on 127.0.0.1, which records the sent form itself, so an agent cannot claim it.
 
 The code is smaller than this proposal. Differences:

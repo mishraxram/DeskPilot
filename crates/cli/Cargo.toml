@@ -21,6 +21,9 @@ serde_json.workspace = true
 driver-x11 = { path = "../driver-x11" }
 zbus = "5"
 
+[target.'cfg(windows)'.dependencies]
+driver-windows = { path = "../driver-windows" }
+
 [dev-dependencies]
 driver-mock.workspace = true
 

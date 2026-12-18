@@ -27,10 +27,11 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner, started 2026-12-18: the VM runs and the UIA tree spike passed. The overlay spike and the 15 Windows tasks have not run on Windows, so the Phase 0 gate stays open. |
 | Store apps on Windows | `driver-windows` refuses every `applicationframehost.exe` window, because it cannot yet tell which app is inside. |
 | Unlabelled OTP or PIN | Neither driver detects one by value; only card numbers are caught that way. Password and secret-named fields are redacted. |
-| `deskpilotd` and `deskpilot mcp` on Windows | They talk over a Unix socket. Windows needs a named pipe limited to the current user. Needed before Phase 1 closes. |
-| `act` on Windows | The driver acts (VM tested); nothing in the CLI or daemon calls it yet. Do not wire it in before Windows has a visible indicator. Limits: Windows may refuse `SetForegroundWindow` from a background process (the action is then refused); a click that opens its own modal dialog may not return. Esc-Esc and mouse pause are VM tested; held-key release after Esc-Esc and pause on keyboard input are not. |
-| ACTING indicator on Windows | The banner is portable (`cli::Indicated`), but the desktop notification is D-Bus only, and there is no Windows daemon to wrap. Needed before Phase 1 closes. |
-| Notification in screenshots | No crate takes screenshots yet. The vision fallback must mask or wait out the ACTING notification before any capture reaches a model. |
+| `deskpilotd` and `deskpilot mcp` on Windows | Built over a named pipe limited to the current user. One Windows 11 VM run (`benchmarks.md`, 2026-12-18) passed observe and click_element through the daemon; the pipe DACL is current-user only, not tested from another account. Not checked: type_text and press_key through the daemon. The audit log takes its folder's permissions there, not 0600 as on Linux. |
+| Windows daemon pipe limits | One client at a time with no timeout, so a silent client blocks it until the daemon restarts (Linux drops it after 5 s). A client does not check who owns the pipe: another local user who creates the name first could pose as the daemon (it could not impersonate the client, and the real daemon refuses to start). |
+| `act` on Windows | The driver acts (VM tested); `deskpilotd` calls it behind the ACTING banner, and one VM run through the daemon passed (`benchmarks.md`). Limits: Windows may refuse `SetForegroundWindow` from a background process, for example right after you type the approval in the console (the action is then refused); a click that opens its own modal dialog may not return. Esc-Esc and mouse pause are VM tested; held-key release after Esc-Esc and pause on keyboard input are not. |
+| ACTING indicator on Windows | A click-through banner window (`driver_windows::acting_banner`) plus the terminal banner. One VM run: seen by polling during the action, never foreground, hidden after. Click-through not tested. If the window fails, only the terminal banner shows. |
+| Notification in screenshots | No crate takes screenshots yet. The vision fallback must mask or wait out the ACTING notification before any capture reaches a model. The Windows banner asks to be left out of captures (not tested). |
 | Pause may refuse a just-approved step | Seen once in 8 Kali VM trials, cause not proven (`benchmarks.md`): the monitor may count the approval's Enter after the input count is taken. Any grace window loosens the pause gate, so the owner decides. |
 | Pause that lasts | User input cancels only the action in flight. The next proposal still prompts in Review, and a navigation step still auto-runs in Act (the daemon offers only Dry Run and Review today). Needed before Act mode ships. |
 | Audit tells Esc Esc from "no" | A prompt ended by Esc Esc is logged as decision "No". Needs its own decision value before Phase 1 closes. |
@@ -38,8 +39,8 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |
 | `TypeText` on X11 | Replaces the whole field through AT-SPI `EditableText`; no insert at cursor. |
 | Files in Thunar icon view | Not exposed over AT-SPI (`benchmarks.md`). Use list view or the file system. |
-| `deskpilot doctor` on Windows | It only reports that there is no Windows daemon or indicator (a blocker) and that UAC prompts are not controlled. Real checks are not written yet. |
-| Windows release binaries | `release.yml` builds Linux only: there is no Windows daemon, so a Windows binary would do nothing useful. Add the Windows job with the daemon. |
+| `deskpilot doctor` on Windows | It reports that doctor's Windows checks are not written yet (a blocker) and that UAC prompts are not controlled. Real checks are not written yet. |
+| Windows release binaries | `release.yml` builds Linux only. Add the Windows job once the daemon passes in the Windows VM. |
 | Wayland | Input and screen access go through portals; a separate driver after v1. No XWayland workaround. |
 | Overlay on Kali | Transparency probably needs the Xfce compositor. Untested; fallback is a small borderless window. |
 | Global hotkey on Linux | The chosen crate supports X11 only. |

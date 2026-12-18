@@ -2,9 +2,12 @@
 //!
 //! It holds no policy and no driver. The daemon decides what runs.
 
+#[cfg(windows)]
+use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::schemars::JsonSchema;
@@ -27,9 +30,37 @@ pub fn serve_stdio(socket: PathBuf) -> io::Result<()> {
     })
 }
 
+#[cfg(unix)]
+fn connect(socket: &Path) -> io::Result<UnixStream> {
+    UnixStream::connect(socket)
+}
+
+/// Open the daemon's named pipe, waiting a few seconds while it serves someone else.
+#[cfg(windows)]
+fn connect(pipe: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const ERROR_PIPE_BUSY: i32 = 231;
+    // SECURITY_IDENTIFICATION: whoever owns the pipe cannot act as this user.
+    const IDENTIFY_ONLY: u32 = 0x0001_0000;
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .write(true)
+        .security_qos_flags(IDENTIFY_ONLY);
+    for _ in 0..100 {
+        match options.open(pipe) {
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            other => return other,
+        }
+    }
+    options.open(pipe)
+}
+
 /// One request per connection, as the daemon expects.
-fn forward(socket: &PathBuf, request: &Request) -> io::Result<Result<String, String>> {
-    let mut stream = UnixStream::connect(socket)?;
+fn forward(socket: &Path, request: &Request) -> io::Result<Result<String, String>> {
+    let mut stream = connect(socket)?;
     let mut line = serde_json::to_string(request)?;
     line.push('\n');
     stream.write_all(line.as_bytes())?;

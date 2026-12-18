@@ -114,6 +114,7 @@ fn windows_is_not_ready_yet_and_says_uac_is_off_limits() {
     });
     assert!(!report.ready());
     assert!(report.text().contains("UAC"));
+    assert!(report.text().contains("Windows checks are not written yet"));
 }
 
 #[test]
