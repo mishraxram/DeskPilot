@@ -9,7 +9,7 @@ Cells are `detected / tested`. "Detected" = what `deskpilot doctor` reports. It 
 | Feature | Windows 10 | Windows 11 | Kali X11 | Ubuntu X11 | Wayland |
 |---|---|---|---|---|---|
 | Session and OS detection (doctor) | plan / no | plan / no | yes / no | yes / no | yes / no |
-| observe (accessibility tree) | plan / no | plan / no | plan / yes | plan / no | unsup / no |
+| observe (accessibility tree) | plan / no | plan / yes | plan / yes | plan / no | unsup / no |
 | click_element | plan / no | plan / no | plan / yes | plan / no | unsup / no |
 | type_text, press_key | plan / no | plan / no | plan / type yes, key no | plan / no | unsup / no |
 | Stale and wrong-window reject | plan / no | plan / no | plan / window yes, stale no | plan / no | unsup / no |
