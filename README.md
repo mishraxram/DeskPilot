@@ -25,7 +25,7 @@ MCP with a human approving in the terminal. See [`docs/PLATFORM_MATRIX.md`](docs
 [`docs/benchmarks.md`](docs/benchmarks.md) for how often and under which conditions.
 
 Esc twice stops the daemon from acting (tested in the Kali and Windows 11 VMs). Your own input pauses it
-(built for both, not yet tested on a real desktop).
+(built for both; so far only mouse input is tested, on Windows, in a VM).
 
 While it acts, the daemon shows an ACTING banner in its terminal and a desktop notification (on Windows a small
 on-screen banner instead, tested in a VM). If it cannot be shown, the action is not run.

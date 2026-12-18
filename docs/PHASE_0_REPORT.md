@@ -1,6 +1,6 @@
 # Phase 0 report (2026-12-17)
 
-**Status (2026-12-18): all four gate rows below pass. The overlay spike (a build item) has not run on Windows, so Phase 0 stays open and is not tagged.**
+**Status (2026-12-18): all four gate rows below pass. The overlay spike (a build item) is untested on Windows, so Phase 0 stays open and is not tagged.**
 
 ## Gate
 
@@ -33,8 +33,8 @@ Cargo workspace (`crates/`, `xtask/`), 30 tasks in `evals/tasks/`, spikes, CI wo
 - Kali VM: default password not changed, no `clean` snapshot.
 - virtio-win checksum not compared. Windows ISO hash not verified against the publisher.
 - The Windows VM has a `clean` snapshot, a local admin with a blank password and no network. Keep it offline. The disk has since changed from that snapshot (test files in `C:\t`).
-- The Windows VM desktop shows "Windows License is expired" (seen 2026-12-18, cause not checked). An expired evaluation build may shut itself down during long runs.
-- The overlay spike has not run on Windows.
+- The Windows VM desktop shows "Windows License is expired" (seen 2026-12-18; `slmgr /dlv`: evaluation grace time expired, `0xC004F009`, 2 rearms left, none used). An expired evaluation build may shut itself down during long runs.
+- The overlay spike is untested on Windows: on 2026-12-18 it did not start in the VM (no OpenGL 2.0).
 
 ## Top 5 risks
 
