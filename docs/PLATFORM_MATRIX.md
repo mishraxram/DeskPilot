@@ -1,6 +1,6 @@
 # DeskPilot platform matrix
 
-Status: 2026-12-17. **Nothing is tested on any platform. Only the mock driver exists.**
+Status: 2026-12-18. **Tested on Kali X11 in the test VM: `observe` (Mousepad, Thunar) and `act` click and type (Mousepad only, one run, see `benchmarks.md`), and the refusal of a window owned by the driver's own process (one run). Windows has only the mock driver.**
 
 Cells are `detected / tested`. "Detected" = what `deskpilot doctor` is planned to report (not built).
 "Tested" = passed on a real desktop. CI and Xvfb runs do not count. `no` = not tested.
@@ -9,10 +9,10 @@ Cells are `detected / tested`. "Detected" = what `deskpilot doctor` is planned t
 | Feature | Windows 10 | Windows 11 | Kali X11 | Ubuntu X11 | Wayland |
 |---|---|---|---|---|---|
 | Session and OS detection (doctor) | plan / no | plan / no | plan / no | plan / no | plan / no |
-| observe (accessibility tree) | plan / no | plan / no | plan / no | plan / no | unsup / no |
-| click_element | plan / no | plan / no | plan / no | plan / no | unsup / no |
-| type_text, press_key | plan / no | plan / no | plan / no | plan / no | unsup / no |
-| Stale and wrong-window reject | plan / no | plan / no | plan / no | plan / no | unsup / no |
+| observe (accessibility tree) | plan / no | plan / no | plan / yes | plan / no | unsup / no |
+| click_element | plan / no | plan / no | plan / yes | plan / no | unsup / no |
+| type_text, press_key | plan / no | plan / no | plan / type yes, key no | plan / no | unsup / no |
+| Stale and wrong-window reject | plan / no | plan / no | plan / window yes, stale no | plan / no | unsup / no |
 | Acting indicator | plan / no | plan / no | plan / no | plan / no | unsup / no |
 | Terminal approval | plan / no | plan / no | plan / no | plan / no | unsup / no |
 | Esc-Esc and pause on user input | plan / no | plan / no | plan / no | plan / no | unsup / no |

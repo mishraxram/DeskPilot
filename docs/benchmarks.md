@@ -32,12 +32,88 @@ mouse, other window managers, mixed DPI, Windows.
 - With xfwm4, mouse passthrough alone does **not** work: the window manager's frame window still catches
   the click. The overlay now sets `override_redirect`, so the window manager does not frame it.
 - AT-SPI app names are not consistent (`thunar` and `org.xfce.mousepad`). Eval tasks and the eval loader
-  use `mousepad`, so the Linux driver must map it to the AT-SPI name.
+  use `mousepad`. `driver-x11` takes the app name from the executable (X11 pid), so it needs no mapping.
 - Hidden buttons report position (-2147483648, -2147483648) and size 1x1. Filter them out.
 - The screen scale was about 1.67: a 600x400 window at (100,100) is 1000x667 at (167,167) in physical
   pixels (measured with `xwininfo`). The coordinate space of AT-SPI rects was not checked.
 - A popup opened after the overlay (the terminal's right-click menu) draws above it. A real overlay must
   raise itself again.
+
+## 2026-12-17: `driver-x11` observe, Kali X11
+
+Same VM as above, screen 1024x768, release build, `examples/observe <app> 100`. Each run is one full
+`observe` of the active window (100 runs each).
+
+| App and view | Elements | p50 | p95 |
+|---|---|---|---|
+| Mousepad, empty document, 2 tabs | 24 | 88.17 ms | 111.36 ms |
+| Thunar, icon view, home folder | 45 | 78.98 ms | 102.27 ms |
+| Thunar, list view, home folder (10 folders, 7 files listed) | 103 | 108.22 ms | 149.04 ms |
+
+The Thunar runs had a second Thunar window open in the same process. Checked 2026-12-18 with two windows ("usr", "kali"; one process): `observe` returned the focused one both times (path button matched the title). None hit the element limit. These times are not comparable with the spike table: `observe` also reads
+names, states and field values, and checks the active window twice.
+
+### 2026-12-18: cost of `path` and `bounds`
+
+Same VM, release build, 100 runs each, one round, same app windows for all three binaries. "Before" is
+the build above (no `path` or `bounds`). "Sequential" adds both with one D-Bus call after another.
+"Concurrent" is the shipped code: independent calls go out together. It beats "Before" only because it
+also overlaps the children, role and state calls that "Before" sent one by one; `path` and `bounds` do not
+make `observe` faster.
+
+| App and view | Elements | Before p50 / p95 | Sequential p50 / p95 | Concurrent p50 / p95 |
+|---|---|---|---|---|
+| Thunar, icon view | 45 | 78.49 / 105.49 ms | 94.45 / 121.04 ms | 63.97 / 93.47 ms |
+| Thunar, list view | 167 | 154.16 / 196.27 ms | 180.65 / 231.12 ms | 131.06 / 180.16 ms |
+| Mousepad | 24 | 92.84 / 127.32 ms | 97.59 / 142.65 ms | 65.39 / 89.72 ms |
+
+The home folder held more files than on 2026-12-17, so compare the list view only within this table.
+
+Checked in list view: 167 elements, 167 distinct paths, every last path step matched the element's name,
+78 boxes inside the window, 89 elements without a box, none outside. GTK reports position `i32::MIN` for
+rows scrolled out of view; these get no box. Not checked: HiDPI scaling, GTK4 and Qt apps.
+
+Gaps found:
+
+- **Thunar icon view does not expose files over AT-SPI** (the file pane has no children). List view does.
+  Until a fallback exists, file tasks need list view or the file system.
+- Each Thunar sidebar entry appears twice under the same name.
+- List view column headers are not mapped.
+
+## 2026-12-18: `act` check, Kali X11
+
+Same VM (guest screen 640x480, kernel 7.1.5+kali-amd64), release build of the uncommitted tree (binary sha256
+`cd323a7cf805fc464bf15cf7c7680efae3b348d213e9bf4fd610886121a612d6`),
+`examples/act mousepad Edit qterminal`, one run. No model. This is a pass/fail check, not a timing.
+
+| Step | Expected | Got |
+|---|---|---|
+| 0. terminal in scope | `OutOfScope` | `Rejected(OutOfScope)` |
+| 1. type "hello भेजें" | `Ok` | `Ok`; `text verified: true` |
+| 2. click menu `Edit` | `Ok`, menu opens | `Ok`; menu seen open in a screenshot |
+| 3. forged role | `TargetMismatch` | `Rejected(TargetMismatch)` |
+| 4. forged window | `WindowChanged` | `Rejected(WindowChanged)` |
+
+The owner told Claude Code to run it, so Claude typed the four `yes` approvals through the VM monitor.
+No human judged any action: this run is **not** evidence for the human approval gate.
+
+Not checked: refusal of DeskPilot's own windows (`act` opens none), key presses, other apps.
+The menu click was classed as risk `External`.
+
+## 2026-12-18: own-window refusal, Kali X11
+
+Same VM (guest 640x480, kernel 7.1.5+kali-amd64), release build of the uncommitted tree,
+`examples/own.rs`, sha256 `5da124eed8d5b8866d99157db342e985c30c19b44c23cf1202d3db532c31c7bf`
+(same in host and guest). One run. The program shows one active window with its own pid;
+the scope allows its app name, so only the pid rule can refuse it.
+
+| Reader of that window | Expected | Got |
+|---|---|---|
+| the process that owns it | `OutOfScope` | `Rejected(OutOfScope)` |
+| control: second process, same program, other pid | not `OutOfScope` | `Os("own has no accessible window matching the active one")` |
+
+Not checked: a separate `deskpilot*` UI process. Only the name rule covers it, and that rule
+is unit tested, not VM tested.
 
 ## Eval floor: empty agent (not a benchmark result)
 

@@ -25,12 +25,18 @@ pub struct Element {
     pub role: Role,             // Button, TextField, Link, MenuItem, ..., Unknown
     pub name: String,           // accessible name
     pub value: Option<String>,  // never filled when `secret` is true
-    pub path: Vec<PathStep>,    // role + name + index from the window root
+    pub path: Vec<PathStep>,    // steps below the window; own step last
     pub bounds: Option<Rect>,   // for highlight and vision only, never for targeting
     pub enabled: bool,
     pub focused: bool,
     pub secret: bool,           // password, OTP or card field
 }
+
+/// One node on the way from the window to an element.
+pub struct PathStep { pub role: String, pub name: String, pub index: u32 }
+
+/// Screen pixels.
+pub struct Rect { pub x: i32, pub y: i32, pub width: u32, pub height: u32 }
 
 /// A snapshot of one window.
 pub struct Observation {
@@ -56,7 +62,7 @@ pub trait Driver {
 ```
 
 - `ApprovedAction` has private fields, so only the `policy` crate can build it. A caller that skips the policy does not compile.
-- The trait is synchronous. AT-SPI is async, so `driver-x11` keeps a private single-thread tokio runtime.
+- The trait is synchronous. AT-SPI is async, so `driver-x11` waits on each call with `block_on` (`futures-lite`); it needs no tokio runtime.
 - `act` rejects: a stale observation, an expired element id, a changed active window, a duplicate action id, an out-of-scope app, a malformed action, and a target whose role or name no longer matches.
 - The driver releases held keys and buttons in reverse order on error and on the kill switch.
 - On X11, typed text is read back before any submit. XTEST can type wrong symbols on non-US layouts.
@@ -217,7 +223,8 @@ Versions read from crates.io on 2026-12-17. Nothing was built. "C/C++" means the
 | uiautomation | 0.26.0 | Windows UI Automation | no |
 | windows | 0.101.0 | SendInput, windows | no |
 | atspi | 0.30.0 | Linux accessibility tree | no |
-| x11rb | 0.14.0 | XTest input | no |
+| x11rb | 0.13.2 | active window now, XTest input later | no |
+| futures-lite | 2.7.0 | `block_on` for AT-SPI calls | no |
 | chromiumoxide | 0.9.1 | browser DOM; needs Chrome at run time | no |
 | global-hotkey | 0.11.0 | hotkey; on Linux X11 only | no |
 
@@ -259,12 +266,24 @@ Non-Rust parts outside Cargo:
 The code is smaller than this proposal. Differences:
 
 - `WindowId` also carries `app`, so scope checks need no extra lookup.
-- `Element` has no `path` or `bounds` yet. `Target` is id, role and name.
+- `Target` is id, role and name; `path` is not compared yet. `path.role` is the raw OS role name, and unlisted nodes on a path have an empty name. `bounds` is `None` when AT-SPI reports no size or the off-view position `i32::MIN`.
 - `act` returns `()`, not `ActReport`, and takes no `AppScope`.
 - `Expectation` has only `TargetValue`, `Present` and `Absent`. There is no `Verdict::Unknown`.
-- The caller supplies `Mode`, `Approver`, ids and timeout. A daemon-owned policy object must take these over before the MCP server exists.
+- `Policy` holds mode, app scope, approver, task id, timeout and the action id counter; callers send a `Proposal`. The daemon that must own the `Policy` does not exist yet: code linking the crate can still build its own, so the MCP server must never link a path that does. Considered and not chosen: a ticket issued by `observe` (more types, but it would also stop a forged `Observation` inside the policy, which the chosen design leaves to each driver), and `Policy` owning the driver (tighter, but mixes policy with the loop).
+- `Policy::authorize` trusts the observation it is given. Every driver must re-check window, role and name against its own last observation.
 - Not built: high-impact app rules, the default-deny app list, the repeat guard, the audit log, the kill switch.
+- `driver-x11` `act` is built but has never run against a real app (`examples/act.rs` is the VM check, run and approved by a person). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
 - Not created yet: the `models`, `skills`, `mcp` and `ui` crates.
+
+### `act` on X11: designs considered
+
+| Design | Gain | Cost | Pick |
+|---|---|---|---|
+| Unconventional 1: AT-SPI only, no synthetic input | no held keys, no focus race for text and clicks | no `PressKey`; apps without actions cannot be driven | no |
+| Unconventional 2: private X server (Xephyr) per task | agent input never meets the user's | agent cannot work in the user's open apps | no |
+| Safe: AT-SPI for click and text, XTest only for keys | works in the real session, little injected input | focus can change between check and key press | yes |
+
+No eval numbers exist yet, so the pick is by risk, not measurement.
 
 ## 14. Rust notes
 
@@ -273,7 +292,15 @@ The code is smaller than this proposal. Differences:
 - **Enum:** a value that is exactly one of several cases. The compiler makes you handle every case.
 - **Option<T>:** either `Some(value)` or `None`. Rust has no null.
 - **Result<T, E>:** either `Ok(value)` or `Err(error)`.
+- **HashSet:** a set; inserting returns `false` if the value was already there (used for spent action ids).
+- **?:** return early with the error if a `Result` is an `Err`.
+- **Closure:** an unnamed function that can use the variables around it.
 - **&mut self:** the function may change the object it is called on.
+- **static + AtomicU64:** one process-wide counter that is safe to increase from any thread.
+- **pub(crate):** visible inside this crate only.
+- **Box<dyn Approver>:** an owned value of any type that implements `Approver`.
+- **let ... else:** unpack a value, or leave the block at once if the shape differs.
 - **Private constructor:** if only the `policy` crate can create `ApprovedAction`, the compiler enforces the safety gate.
 - **thiserror / anyhow:** thiserror defines exact error types in libraries; anyhow collects any error in programs.
 - **Arc:** a shared, counted pointer. Used when two parts must hold the same data.
+- **async / block_on:** an async function returns work that is not done yet; `block_on` waits for it, so the caller stays plain sync code.
