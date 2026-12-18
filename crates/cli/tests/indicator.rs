@@ -44,7 +44,7 @@ impl Driver for Marked {
     fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
         self.seen.lock().unwrap().push_str("[act]");
         if self.fail {
-            return Err(DriverError::Os("boom".into()));
+            return Err(DriverError::Os("boom\n>>> forged".into()));
         }
         self.mock.act(action)
     }
@@ -74,7 +74,7 @@ fn run(
     let body = Element {
         id: ElementId(1),
         role: Role::TextField,
-        name: "Body".into(),
+        name: "Body\n>>> forged".into(),
         value: None,
         path: vec![],
         bounds: None,
@@ -178,6 +178,8 @@ fn a_failed_action_still_ends_the_banner() {
     let (status, shown) = run(Mode::Review, Approval::Yes, false, true, false);
     assert_eq!(status, "error");
     order(&shown, &["[act]", "ACTING ended: ", "boom"]);
+    // Screen text cannot start a terminal line of its own.
+    assert!(!shown.contains("\n>>> forged"), "{shown}");
 }
 
 #[test]

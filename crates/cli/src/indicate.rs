@@ -1,7 +1,7 @@
 //! The visible ACTING indicator around every real action.
 //!
 //! It wraps the driver, which is only reached for actions that really run, so
-//! dry runs and refusals show nothing.
+//! dry runs and policy refusals show nothing.
 
 use std::io::Write;
 
@@ -61,7 +61,8 @@ impl<W: Write> Driver for Indicated<W> {
         let result = self.inner.act(action);
         let end = match &result {
             Ok(()) => "ACTING ended".to_owned(),
-            Err(e) => format!("ACTING ended: {e}"),
+            // Driver errors can carry text from the app, so escape them too.
+            Err(e) => format!("ACTING ended: {:?}", e.to_string()),
         };
         // The action is over either way; a lost end banner changes nothing.
         let _ = self.show(&end, true);
