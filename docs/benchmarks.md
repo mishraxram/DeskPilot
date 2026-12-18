@@ -115,6 +115,29 @@ the scope allows its app name, so only the pid rule can refuse it.
 Not checked: a separate `deskpilot*` UI process. Only the name rule covers it, and that rule
 is unit tested, not VM tested.
 
+## 2026-12-18: MCP to daemon to Kali, human approval (Phase 1 step)
+
+Same VM (QEMU/KVM guest on the dev laptop, Kali 2026.3 image, kernel 7.1.5+kali-amd64, Xfce X11),
+uncommitted tree, release binaries (same sha256 in host and guest): `deskpilot`
+`a4e5893760f9091c013a3b932482ec2c259c859fbe6a801843790150d2d28d30`, `deskpilotd`
+`2db5512aaa3fd5f9d80246039bfcf9f0b3f78cffb533a274ee51a6f0c6d54053`. Claude Code (`claude -p`, `claude-sonnet-5-5`) on the host called
+`deskpilot mcp` in the guest over ssh. `deskpilotd`: review mode, app `mousepad`, 300 s approval
+timeout. Task: type `namaste from deskpilot` (22 characters) in Mousepad. One run per row.
+
+| Run | Approval | `type_text` result | `claude -p` `duration_ms` (incl. waiting for the human) | Cost |
+|---|---|---|---|---|
+| 1 | none before the timeout | `not_run`, audit decision `TimedOut` | 309.4 s | $0.1197 |
+| 2 | owner typed `yes` by hand in the daemon terminal | `verified`, audit decision `Yes` | 60.5 s | $0.1191 |
+
+Run 2: approval request to decision 51.6 s (human), decision to verified result 295 ms (audit
+timestamps). A screenshot showed the text in Mousepad and `>>> ACTING <<<` in the terminal; the
+text reached Mousepad although the terminal had focus at approval time. Tokens: 12 input, 409
+output, 155884 cache read, 24838 cache write.
+
+Run 1 then failed its second `observe` because the guest screen had locked.
+Not run through MCP with a human approval: `click_element`, `press_key`. One run is not a success
+rate.
+
 ## Eval floor: empty agent (not a benchmark result)
 
 | Date | OS | Model | Task set | Passed | Runner errors |

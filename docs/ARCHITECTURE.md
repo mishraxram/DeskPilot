@@ -160,9 +160,11 @@ After each action the verifier observes again and checks the expectation. If the
 | Tool | Input | Output |
 |---|---|---|
 | `observe` | app name | observation id, elements, truncated flag |
-| `click_element` | observation id, element id, expectation (optional) | verdict |
+| `click_element` | observation id, element id, expectation | verdict |
 | `type_text` | observation id, element id, text, expectation (optional) | verdict |
-| `press_key` | observation id, key | verdict |
+| `press_key` | observation id, key, ctrl/alt/shift (optional), expectation | verdict |
+
+Built on Linux (`crates/mcp`, `deskpilot mcp`); it holds no policy and forwards one request per socket connection. It does nothing without a running `deskpilotd`.
 
 There is deliberately no tool to approve, change mode, change rules, run a command or take a raw screenshot. Text read from the screen is returned as data fields, never as instructions.
 
@@ -219,7 +221,7 @@ Versions read from crates.io on 2026-12-17. Nothing was built. "C/C++" means the
 | thiserror, anyhow, tracing | current | errors, logs | no |
 | clap | 4.6.10 | CLI | no |
 | tokio | 1.x | daemon, IPC, network | no |
-| rmcp | 3.15.0 | MCP server; licence is moving MIT to Apache-2.0 | no |
+| rmcp | 3.16.0 | MCP server over stdio (Apache-2.0); features `server`, `macros`, `transport-io`; Unix only for now | no (`cargo tree` on 2026-12-18, normal and build deps on Linux: no `-sys` or `cc` crates) |
 | uiautomation | 0.26.0 | Windows UI Automation | no |
 | windows | 0.101.0 | SendInput, windows | no |
 | atspi | 0.30.0 | Linux accessibility tree | no |
@@ -269,11 +271,11 @@ The code is smaller than this proposal. Differences:
 - `Target` is id, role and name; `path` is not compared yet. `path.role` is the raw OS role name, and unlisted nodes on a path have an empty name. `bounds` is `None` when AT-SPI reports no size or the off-view position `i32::MIN`.
 - `act` returns `()`, not `ActReport`, and takes no `AppScope`.
 - `Expectation` has only `TargetValue`, `Present` and `Absent`. There is no `Verdict::Unknown`.
-- `Policy` holds mode, app scope, approver, task id, timeout and the action id counter; callers send a `Proposal`. The daemon that must own the `Policy` does not exist yet: code linking the crate can still build its own, so the MCP server must never link a path that does. Considered and not chosen: a ticket issued by `observe` (more types, but it would also stop a forged `Observation` inside the policy, which the chosen design leaves to each driver), and `Policy` owning the driver (tighter, but mixes policy with the loop).
+- `Policy` holds mode, app scope, approver, task id, timeout and the action id counter; callers send a `Proposal`. `deskpilotd` owns the `Policy`; code linking the crate can still build its own, so the MCP server must never link a path that does. Considered and not chosen: a ticket issued by `observe` (more types, but it would also stop a forged `Observation` inside the policy, which the chosen design leaves to each driver), and `Policy` owning the driver (tighter, but mixes policy with the loop).
 - `Policy::authorize` trusts the observation it is given. Every driver must re-check window, role and name against its own last observation.
-- Not built: high-impact app rules, the default-deny app list, the repeat guard, the audit log, the kill switch.
-- `driver-x11` `act` is built but has never run against a real app (`examples/act.rs` is the VM check, run and approved by a person). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
-- Not created yet: the `models`, `skills`, `mcp` and `ui` crates.
+- Not built: high-impact app rules, the default-deny app list, the repeat guard, the kill switch.
+- `driver-x11` `act` has run in the Kali VM against Mousepad only (`benchmarks.md`). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
+- Not created yet: the `models`, `skills` and `ui` crates.
 
 ### `act` on X11: designs considered
 

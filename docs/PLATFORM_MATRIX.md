@@ -1,6 +1,6 @@
 # DeskPilot platform matrix
 
-Status: 2026-12-18. **Tested on Kali X11 in the test VM: `observe` (Mousepad, Thunar) and `act` click and type (Mousepad only, one run, see `benchmarks.md`), and the refusal of a window owned by the driver's own process (one run). Windows has only the mock driver.**
+Status: 2026-12-18. **Tested on Kali X11 in the test VM: `observe` (Mousepad, Thunar) and `act` click and type (Mousepad only, one run, see `benchmarks.md`), the refusal of a window owned by the driver's own process (one run), and MCP to daemon with a human terminal approval (`type_text` only, one run). Windows has only the mock driver.**
 
 Cells are `detected / tested`. "Detected" = what `deskpilot doctor` is planned to report (not built).
 "Tested" = passed on a real desktop. CI and Xvfb runs do not count. `no` = not tested.
@@ -14,7 +14,7 @@ Cells are `detected / tested`. "Detected" = what `deskpilot doctor` is planned t
 | type_text, press_key | plan / no | plan / no | plan / type yes, key no | plan / no | unsup / no |
 | Stale and wrong-window reject | plan / no | plan / no | plan / window yes, stale no | plan / no | unsup / no |
 | Acting indicator | plan / no | plan / no | plan / no | plan / no | unsup / no |
-| Terminal approval | plan / no | plan / no | plan / no | plan / no | unsup / no |
+| Terminal approval | plan / no | plan / no | plan / yes | plan / no | unsup / no |
 | Esc-Esc and pause on user input | plan / no | plan / no | plan / no | plan / no | unsup / no |
 | Browser tier (CDP) | plan / no | plan / no | plan / no | plan / no | later / no |
 | Screenshot and blackout | plan / no | plan / no | plan / no | plan / no | later / no |

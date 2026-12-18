@@ -27,6 +27,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner: Linux first, Windows later. The Phase 0 gate stays open until Windows is done. |
 | `driver-windows` observe (Phase 1) | Phase 1 started on Kali 2026-12-17 while the Windows VM is deferred. Needed before Phase 1 closes; `driver-x11` observe ships ahead of it. |
 | `path` and `bounds` on Windows | The fields exist and `driver-x11` fills them. `driver-windows` must fill both when written. |
+| `deskpilotd` and `deskpilot mcp` on Windows | They talk over a Unix socket. Windows needs a named pipe limited to the current user. Needed before Phase 1 closes. |
 | `act` on Windows | `driver-x11` has `act`; `driver-windows` is not written yet. Needed before Phase 1 closes. |
 | Arrow keys, non Latin-1 `PressKey` on X11 | Rejected as malformed. Add when a task needs them. |
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |
