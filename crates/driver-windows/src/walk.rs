@@ -48,7 +48,7 @@ pub(crate) fn read(ui: &UIAutomation, root: UIElement) -> Result<Tree, DriverErr
             break;
         }
         visited += 1;
-        let mut secret = false;
+        let secret;
         match visit(&node, elements.len(), &mut path) {
             Ok((element, is_secret)) => {
                 if let Some(element) = element {
@@ -63,8 +63,12 @@ pub(crate) fn read(ui: &UIAutomation, root: UIElement) -> Result<Tree, DriverErr
                 }
                 secret = is_secret;
             }
-            // Controls can vanish while they are read.
-            Err(_) => truncated = true,
+            // Controls can vanish while they are read. One that could not be read
+            // may be a password field, so nothing inside it is read either.
+            Err(_) => {
+                truncated = true;
+                secret = true;
+            }
         }
         // What is inside a secret field is as secret as the field.
         if secret {

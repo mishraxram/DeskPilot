@@ -1,7 +1,8 @@
 //! Which fields must never have their text read. One list for every driver.
 
 /// Words in a field name that mean its text must never be read.
-const SECRET_WORDS: [&str; 8] = [
+const SECRET_WORDS: [&str; 9] = [
+    "api key",
     "password",
     "passcode",
     "passphrase",
@@ -71,6 +72,12 @@ pub fn is_secret_value(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn api_keys_by_name() {
+        assert!(is_secret_name("API key"));
+        assert!(!is_secret_name("Keyboard"));
+    }
 
     #[test]
     fn card_numbers_by_value() {
