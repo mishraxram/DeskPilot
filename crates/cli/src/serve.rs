@@ -105,6 +105,7 @@ impl<W: Write> Daemon<W> {
 fn why_not(outcome: &Outcome) -> &'static str {
     match outcome {
         Outcome::Denied(Approval::TimedOut) => "no answer from the user in time",
+        Outcome::Denied(Approval::Stopped) => "stopped by Esc Esc or a lost input monitor",
         Outcome::Denied(_) => "the user said no",
         Outcome::ShowPlan(_) => "dry run: nothing was done",
         Outcome::Highlight(_) => "guide mode: nothing was done",

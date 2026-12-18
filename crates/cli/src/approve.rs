@@ -5,18 +5,20 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 use agent_core::AuditLog;
 use contract::Action;
-use policy::{Approval, Approver};
+use policy::{Approval, Approver, Safety};
 
 /// Asks on a terminal. Only the exact word `yes` approves.
 pub struct TerminalApprover<W: Write> {
     lines: Receiver<String>,
     out: W,
+    safety: Safety,
 }
 
 impl<W: Write> TerminalApprover<W> {
-    /// `lines` delivers what the user types; `out` shows the question.
-    pub fn new(lines: Receiver<String>, out: W) -> Self {
-        Self { lines, out }
+    /// `lines` delivers what the user types; `out` shows the question;
+    /// `safety` tells an Esc Esc apart from the user's own answer.
+    pub fn new(lines: Receiver<String>, out: W, safety: Safety) -> Self {
+        Self { lines, out, safety }
     }
 
     /// `{:?}` escapes screen text, so it cannot forge lines of the prompt.
@@ -38,14 +40,23 @@ impl<W: Write> Approver for TerminalApprover<W> {
     fn ask(&mut self, action: &Action) -> Approval {
         // Anything typed before the question is not an answer to it.
         while self.lines.try_recv().is_ok() {}
+        // A stop that landed before the drain lost its "stop" line: do not wait.
+        if self.safety.is_stopped() {
+            return Approval::Stopped;
+        }
         if self.show(action).is_err() {
             return Approval::No;
         }
-        match self.lines.recv_timeout(action.timeout) {
+        let answer = match self.lines.recv_timeout(action.timeout) {
             Ok(line) if line == "yes" => Approval::Yes,
             Ok(_) | Err(RecvTimeoutError::Disconnected) => Approval::No,
             Err(RecvTimeoutError::Timeout) => Approval::TimedOut,
+        };
+        // A "yes" stays a yes: the policy rejects it itself after a stop.
+        if answer != Approval::Yes && self.safety.is_stopped() {
+            return Approval::Stopped;
         }
+        answer
     }
 }
 

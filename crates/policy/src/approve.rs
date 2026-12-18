@@ -28,6 +28,8 @@ pub enum Approval {
     No,
     /// No answer in time; counts as a refusal.
     TimedOut,
+    /// Esc Esc or a lost input monitor ended the question; counts as a refusal.
+    Stopped,
 }
 
 /// Asks the user. The model and MCP clients must never implement this.
@@ -81,7 +83,7 @@ pub enum Outcome {
     Highlight(Action),
     /// Dry Run mode: print the step only.
     ShowPlan(Action),
-    /// The user said no or did not answer.
+    /// The user said no, did not answer, or a stop ended the question.
     Denied(Approval),
 }
 
