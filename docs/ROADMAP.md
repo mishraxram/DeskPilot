@@ -39,6 +39,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |
 | `TypeText` on X11 | Replaces the whole field through AT-SPI `EditableText`; no insert at cursor. |
 | Files in Thunar icon view | Not exposed over AT-SPI (`benchmarks.md`). Use list view or the file system. |
+| `deskpilot doctor` on Windows | It only reports that the Windows driver is not built (a blocker) and that UAC prompts are not controlled. Real checks come with `driver-windows`. |
 | Windows release binaries | `release.yml` builds Linux only: there is no Windows driver yet, so a Windows binary would do nothing useful. Add the Windows job with `driver-windows`. |
 | Wayland | Input and screen access go through portals; a separate driver after v1. No XWayland workaround. |
 | Overlay on Kali | Transparency probably needs the Xfce compositor. Untested; fallback is a small borderless window. |
