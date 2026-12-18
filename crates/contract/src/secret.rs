@@ -23,10 +23,28 @@ pub fn is_secret_name(name: &str) -> bool {
         .any(|word| spaced.contains(&format!(" {word} ")))
 }
 
+/// True when a payment card number sits anywhere inside a longer text.
+pub fn has_card_number(text: &str) -> bool {
+    text.split(|c: char| !(c.is_ascii_digit() || c == ' ' || c == '-'))
+        .any(|run| {
+            let groups: Vec<&str> = run.split([' ', '-']).filter(|g| !g.is_empty()).collect();
+            (0..groups.len()).any(|start| {
+                groups[start..]
+                    .iter()
+                    .scan(String::new(), |digits, group| {
+                        digits.push_str(group);
+                        Some(digits.clone())
+                    })
+                    .take_while(|digits| digits.len() <= 19)
+                    .any(|digits| is_secret_value(&digits))
+            })
+        })
+}
+
 /// True when a field's whole text is shaped like a payment card number.
 /// This catches card fields that have no label at all.
-// shortcut: whole field only, and no unlabelled OTP or PIN; scan inside longer
-// text when screenshots or page text reach a model.
+// shortcut: no unlabelled OTP or PIN ("your code is 482913"); add a context rule
+// before screenshots reach a model.
 pub fn is_secret_value(value: &str) -> bool {
     let mut digits = Vec::new();
     for c in value.trim().chars() {
@@ -70,6 +88,20 @@ mod tests {
             "order 4111111111111111",
         ] {
             assert!(!is_secret_value(value), "{value}");
+        }
+    }
+
+    #[test]
+    fn card_numbers_inside_text() {
+        for text in [
+            "order 4111111111111111",
+            "card 4111 1111 1111 1111.",
+            "1 of 2: 3782-822463-10005",
+        ] {
+            assert!(has_card_number(text), "{text}");
+        }
+        for text in ["order 4111111111111112", "call 9876543210", "1 2 3", ""] {
+            assert!(!has_card_number(text), "{text}");
         }
     }
 

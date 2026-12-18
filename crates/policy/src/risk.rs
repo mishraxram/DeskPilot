@@ -5,7 +5,7 @@ use contract::{ActionKind, Key, RiskClass, Role};
 /// Risk class of doing `kind` to an element with `role`. Anything not listed asks.
 // shortcut: no per-app rules yet, so nothing is HighImpact; add them with the config file.
 pub fn classify(kind: &ActionKind, role: Role) -> RiskClass {
-    if role == Role::Unknown {
+    if matches!(role, Role::Unknown | Role::Text) {
         return RiskClass::External;
     }
     match kind {

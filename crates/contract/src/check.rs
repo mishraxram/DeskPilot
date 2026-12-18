@@ -3,7 +3,7 @@
 use thiserror::Error;
 
 use crate::action::{Action, ActionKind};
-use crate::screen::{Element, Observation};
+use crate::screen::{Element, Observation, Role};
 
 /// Why an action was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -23,7 +23,7 @@ pub enum Reject {
     /// A key press aimed at an element that does not have keyboard focus.
     #[error("target does not have keyboard focus")]
     NotFocused,
-    /// Empty text, zero timeout or a disabled target.
+    /// Empty text, zero timeout, a disabled target or plain page text as a target.
     #[error("malformed action")]
     Malformed,
     /// Password, OTP or card field: the user must do it.
@@ -61,6 +61,10 @@ pub fn check_target(action: &Action, seen: &Observation) -> Result<Element, Reje
     }
     if element.secret {
         return Err(Reject::SecretField);
+    }
+    // Page text is there to read, never to act on.
+    if element.role == Role::Text {
+        return Err(Reject::Malformed);
     }
     // A key goes to the focused element, whatever the action claims.
     if matches!(action.kind, ActionKind::PressKey { .. }) && !element.focused {

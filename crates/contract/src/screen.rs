@@ -40,6 +40,8 @@ pub enum Role {
     CheckBox,
     /// Anything the driver cannot name.
     Unknown,
+    /// Plain page text. It is data to read, never a target.
+    Text,
 }
 
 /// A box on screen, in screen pixels. For highlight and vision, never for targeting.

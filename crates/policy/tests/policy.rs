@@ -110,11 +110,15 @@ fn only_listed_cases_are_low_risk() {
         classify(&ActionKind::TypeText("hi".into()), TextField),
         RiskClass::ReversibleEdit
     );
-    assert_eq!(classify(&ActionKind::Click, Unknown), RiskClass::External);
-    assert_eq!(
-        classify(&press(Key::Tab, false, false), Unknown),
-        RiskClass::External
-    );
+    for role in [Unknown, Text] {
+        for kind in [
+            ActionKind::Click,
+            ActionKind::TypeText("hi".into()),
+            press(Key::Tab, false, false),
+        ] {
+            assert_eq!(classify(&kind, role), RiskClass::External, "{kind:?}");
+        }
+    }
 }
 
 #[test]
@@ -229,6 +233,8 @@ fn bad_requests_are_refused() {
     assert_eq!(refuse(p, &seen), Reject::Malformed);
     let secret = screen(Role::TextField, "Password", true);
     assert_eq!(refuse(click(&secret), &secret), Reject::SecretField);
+    let text = screen(Role::Text, "Saved", false);
+    assert_eq!(refuse(click(&text), &text), Reject::Malformed);
 }
 
 #[test]
