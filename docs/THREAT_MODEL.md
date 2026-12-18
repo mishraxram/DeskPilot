@@ -50,4 +50,4 @@ Out of scope: an attacker with root or administrator rights, or a changed OS.
 - **Terminal approval:** restore after approval is designed (`ARCHITECTURE.md` section 6) but not proven.
 - **Keys and newlines:** fail-closed rule is in `ARCHITECTURE.md` section 5; not implemented.
 - **App allowlist:** set by the user in the daemon (`ARCHITECTURE.md` section 6); config format not designed.
-- **Kill switch and pause:** injected-input filtering is designed, to be proven in the spikes.
+- **Kill switch and pause:** built on X11 (XInput2 raw events). The monitor sees every key, only compares it with Esc and stores nothing. It ignores XTEST input, so input faked by another tool through XTEST neither pauses nor stops the agent. Not built on Windows.

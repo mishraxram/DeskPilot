@@ -15,7 +15,7 @@ Cells are `detected / tested`. "Detected" = what `deskpilot doctor` is planned t
 | Stale and wrong-window reject | plan / no | plan / no | plan / window yes, stale no | plan / no | unsup / no |
 | Acting indicator | plan / no | plan / no | plan / no | plan / no | unsup / no |
 | Terminal approval | plan / no | plan / no | plan / yes | plan / no | unsup / no |
-| Esc-Esc and pause on user input | plan / no | plan / no | plan / no | plan / no | unsup / no |
+| Esc-Esc and pause on user input | plan / no | plan / no | plan / Esc-Esc yes, pause no | plan / no | unsup / no |
 | Browser tier (CDP) | plan / no | plan / no | plan / no | plan / no | later / no |
 | Screenshot and blackout | plan / no | plan / no | plan / no | plan / no | later / no |
 | Click-through overlay | plan / no | plan / no | plan / no | plan / no | later / no |

@@ -273,7 +273,8 @@ The code is smaller than this proposal. Differences:
 - `Expectation` has only `TargetValue`, `Present` and `Absent`. There is no `Verdict::Unknown`.
 - `Policy` holds mode, app scope, approver, task id, timeout and the action id counter; callers send a `Proposal`. `deskpilotd` owns the `Policy`; code linking the crate can still build its own, so the MCP server must never link a path that does. Considered and not chosen: a ticket issued by `observe` (more types, but it would also stop a forged `Observation` inside the policy, which the chosen design leaves to each driver), and `Policy` owning the driver (tighter, but mixes policy with the loop).
 - `Policy::authorize` trusts the observation it is given. Every driver must re-check window, role and name against its own last observation.
-- Not built: high-impact app rules, the default-deny app list, the repeat guard, the kill switch.
+- Not built: high-impact app rules, the default-deny app list, the repeat guard.
+- The kill switch and pause are built on X11 only: `policy::Safety` holds the state and `driver-x11` `monitor.rs` watches input on its own connection. After Esc Esc the daemon must be restarted.
 - `driver-x11` `act` has run in the Kali VM against Mousepad only (`benchmarks.md`). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
 - Not created yet: the `models`, `skills` and `ui` crates.
 
