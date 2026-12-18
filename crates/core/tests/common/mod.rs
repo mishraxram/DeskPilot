@@ -21,6 +21,8 @@ pub fn element(id: u32, role: Role, name: &str) -> Element {
         role,
         name: name.into(),
         value: None,
+        path: vec![],
+        bounds: None,
         secret: false,
         enabled: true,
         focused: false,

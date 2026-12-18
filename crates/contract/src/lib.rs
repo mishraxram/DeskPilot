@@ -6,4 +6,6 @@ mod screen;
 
 pub use action::{Action, ActionId, ActionKind, Expectation, Key, RiskClass, Target, TaskId};
 pub use check::{Reject, check_target};
-pub use screen::{AppScope, Element, ElementId, Observation, ObservationId, Role, WindowId};
+pub use screen::{
+    AppScope, Element, ElementId, Observation, ObservationId, PathStep, Rect, Role, WindowId,
+};

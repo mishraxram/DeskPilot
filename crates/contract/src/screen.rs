@@ -42,6 +42,30 @@ pub enum Role {
     Unknown,
 }
 
+/// A box on screen, in screen pixels. For highlight and vision, never for targeting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    /// Left edge.
+    pub x: i32,
+    /// Top edge.
+    pub y: i32,
+    /// Width, never zero.
+    pub width: u32,
+    /// Height, never zero.
+    pub height: u32,
+}
+
+/// One node on the way from the window to an element.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathStep {
+    /// Role as the OS names it; compare only between reads on the same OS.
+    pub role: String,
+    /// Accessible name; empty for nodes that are not listed as elements.
+    pub name: String,
+    /// Position among all the parent's children, listed or not.
+    pub index: u32,
+}
+
 /// One thing on screen that can be read or acted on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Element {
@@ -53,6 +77,10 @@ pub struct Element {
     pub name: String,
     /// Current text. Drivers never fill it when `secret` is true.
     pub value: Option<String>,
+    /// Steps from below the window to this element; its own step is last.
+    pub path: Vec<PathStep>,
+    /// Where it is on screen, if the OS says.
+    pub bounds: Option<Rect>,
     /// True for password, OTP and card fields.
     pub secret: bool,
     /// False when the control is greyed out.
@@ -81,9 +109,29 @@ pub struct AppScope {
     pub apps: Vec<String>,
 }
 
+/// Terminals: refused even when listed, because typing into one is shell access.
+const NEVER: [&str; 14] = [
+    "qterminal",
+    "xfce4-terminal",
+    "gnome-terminal-server",
+    "konsole",
+    "xterm",
+    "kitty",
+    "alacritty",
+    "tilix",
+    "wezterm-gui",
+    "terminator",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "windowsterminal",
+];
+
 impl AppScope {
     /// True when `app` is on the allowlist.
     pub fn allows(&self, app: &str) -> bool {
-        self.apps.iter().any(|allowed| allowed == app)
+        let name = app.strip_suffix(".exe").unwrap_or(app);
+        !(NEVER.contains(&name) || name.starts_with("deskpilot"))
+            && self.apps.iter().any(|allowed| allowed == app)
     }
 }

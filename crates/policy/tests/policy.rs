@@ -28,6 +28,8 @@ fn screen(role: Role, name: &str, secret: bool) -> Observation {
         role,
         name: name.into(),
         value: None,
+        path: vec![],
+        bounds: None,
         secret,
         enabled: true,
         focused: true,
