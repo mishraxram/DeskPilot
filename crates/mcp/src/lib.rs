@@ -3,4 +3,6 @@
 mod server;
 pub mod wire;
 
+#[cfg(windows)]
+pub use server::connect;
 pub use server::serve_stdio;

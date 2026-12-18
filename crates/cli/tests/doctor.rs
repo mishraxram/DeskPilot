@@ -106,15 +106,48 @@ fn no_notifier_or_daemon_only_warns() {
     assert_eq!(status(&report, "daemon"), Some(Status::Warn));
 }
 
-#[test]
-fn windows_is_not_ready_yet_and_says_uac_is_off_limits() {
-    let report = report(&Facts {
+/// A healthy Windows desktop.
+fn windows() -> Facts {
+    Facts {
         os: "windows".into(),
+        uia: Some(Ok(())),
+        elevated: Some(Ok(false)),
+        daemon: Some(true),
         ..Facts::default()
-    });
-    assert!(!report.ready());
-    assert!(report.text().contains("UAC"));
-    assert!(report.text().contains("Windows checks are not written yet"));
+    }
+}
+
+#[test]
+fn healthy_windows_is_ready_and_states_its_limits() {
+    let report = report(&windows());
+    assert!(report.ready());
+    assert_eq!(report.session, "desktop");
+    assert_eq!(status(&report, "ui automation"), Some(Status::Ok));
+    assert_eq!(status(&report, "elevation"), Some(Status::Note));
+    assert_eq!(status(&report, "uac"), Some(Status::Note));
+}
+
+#[test]
+fn windows_without_ui_automation_is_not_ready() {
+    for uia in [Some(Err("no desktop".into())), None] {
+        let report = report(&Facts { uia, ..windows() });
+        assert!(!report.ready());
+        assert_eq!(status(&report, "ui automation"), Some(Status::Blocker));
+    }
+}
+
+#[test]
+fn elevated_or_unknown_elevation_and_no_daemon_only_warn() {
+    for elevated in [Some(Ok(true)), Some(Err("denied".into()))] {
+        let report = report(&Facts {
+            elevated,
+            daemon: Some(false),
+            ..windows()
+        });
+        assert!(report.ready());
+        assert_eq!(status(&report, "elevation"), Some(Status::Warn));
+        assert_eq!(status(&report, "daemon"), Some(Status::Warn));
+    }
 }
 
 #[test]

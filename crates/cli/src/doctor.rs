@@ -22,8 +22,12 @@ pub struct Facts {
     pub a11y: Option<Result<(), String>>,
     /// Whether a notification service is running or can be started.
     pub notifications: Option<Result<bool, String>>,
-    /// Whether deskpilotd answers on its default socket.
+    /// Whether deskpilotd answers on its default socket or pipe.
     pub daemon: Option<bool>,
+    /// Windows: whether UI Automation reaches the desktop.
+    pub uia: Option<Result<(), String>>,
+    /// Windows: whether this process runs as administrator.
+    pub elevated: Option<Result<bool, String>>,
 }
 
 /// How bad one finding is.
@@ -66,7 +70,7 @@ pub struct Check {
 pub struct Report {
     /// Operating system.
     pub os: String,
-    /// `x11`, `wayland` or `none`.
+    /// `x11`, `wayland`, `desktop` (Windows) or `none`.
     pub session: &'static str,
     /// Findings in the order they matter.
     pub checks: Vec<Check>,
@@ -129,18 +133,7 @@ pub fn report(facts: &Facts) -> Report {
     };
     match facts.os.as_str() {
         "linux" => linux(facts, &mut report),
-        "windows" => {
-            report.add(
-                "driver",
-                Status::Blocker,
-                "doctor's Windows checks are not written yet, so DeskPilot is not ready here (docs/ROADMAP.md)",
-            );
-            report.add(
-                "uac",
-                Status::Note,
-                "UAC prompts run on the secure desktop; DeskPilot will not control them",
-            );
-        }
+        "windows" => windows(facts, &mut report),
         _ => report.add("driver", Status::Blocker, "this system is not supported"),
     }
     report
@@ -231,6 +224,53 @@ fn linux(facts: &Facts, report: &mut Report) {
     );
 }
 
+fn windows(facts: &Facts, report: &mut Report) {
+    match &facts.uia {
+        Some(Ok(())) => {
+            report.session = "desktop";
+            report.add("ui automation", Status::Ok, "desktop reachable");
+        }
+        Some(Err(e)) => report.add(
+            "ui automation",
+            Status::Blocker,
+            format!("cannot reach the desktop: {e:?}"),
+        ),
+        None => report.add("ui automation", Status::Blocker, "not checked here"),
+    }
+    match &facts.elevated {
+        Some(Ok(false)) => report.add(
+            "elevation",
+            Status::Note,
+            "not elevated; windows run as administrator cannot be controlled",
+        ),
+        Some(Ok(true)) => report.add(
+            "elevation",
+            Status::Warn,
+            "running as administrator; run deskpilotd as a normal user, or it can control administrator windows",
+        ),
+        Some(Err(e)) => report.add("elevation", Status::Warn, format!("cannot check: {e:?}")),
+        None => {}
+    }
+    match facts.daemon {
+        Some(true) => report.add("daemon", Status::Ok, "deskpilotd is listening"),
+        Some(false) => report.add(
+            "daemon",
+            Status::Warn,
+            "no deskpilotd of yours answers on the default pipe; start deskpilotd",
+        ),
+        None => report.add(
+            "daemon",
+            Status::Warn,
+            "USERNAME is not set; pass --socket to deskpilotd and deskpilot mcp",
+        ),
+    }
+    report.add(
+        "uac",
+        Status::Note,
+        "UAC prompts run on the secure desktop; DeskPilot will not control them",
+    );
+}
+
 /// Look at this machine.
 pub fn probe() -> Facts {
     let set = |name| std::env::var_os(name).is_some_and(|v| !v.is_empty());
@@ -262,5 +302,15 @@ fn probe_desktop(facts: &mut Facts) {
     });
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn probe_desktop(facts: &mut Facts) {
+    facts.uia = Some(driver_windows::probe_uia());
+    facts.elevated = Some(driver_windows::probe_elevated());
+    // Opening the pipe sends nothing; the daemon ignores a client that says nothing.
+    facts.daemon = crate::endpoint::default_socket()
+        .ok()
+        .map(|name| mcp::connect(&name).is_ok_and(|p| driver_windows::check_server(&p).is_ok()));
+}
+
+#[cfg(not(any(unix, windows)))]
 fn probe_desktop(_: &mut Facts) {}
