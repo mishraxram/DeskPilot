@@ -402,3 +402,5 @@ fake markers inside a group named "Password", a group named "API key" and a
 | visible heading and paragraph outside the groups | listed | listed |
 
 Windows: compiles for windows-gnu; not run in a VM.
+
+Same VM, page titled "Reset your password", one run each: before 36 elements, after 31. After the fix the tab, the visible text and the text after the group are still listed, and no marker is.
