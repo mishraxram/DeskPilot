@@ -39,7 +39,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | `TypeText` on X11 | Replaces the whole field through AT-SPI `EditableText`; no insert at cursor. |
 | Files in Thunar icon view | Not exposed over AT-SPI (`benchmarks.md`). Use list view or the file system. |
 | `deskpilot doctor` on Windows | Checks UI Automation, elevation and the daemon pipe. Compiled for Windows, not yet run in the Windows VM, so detected only. |
-| Windows release binaries | `release.yml` builds Linux only. Add the Windows job once the daemon passes in the Windows VM. |
+| Windows release binaries | `release.yml` builds Linux and Windows. No release is published yet, and the built Windows binaries have not been run in the Windows VM. |
 | Wayland | Input and screen access go through portals; a separate driver after v1. No XWayland workaround. |
 | Overlay on Kali | Transparency probably needs the Xfce compositor. Untested; fallback is a small borderless window. |
 | Global hotkey on Linux | The chosen crate supports X11 only. |

@@ -5,19 +5,35 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  linux:
-    # Old glibc on purpose, so the binaries start on Kali and older Debian and Ubuntu.
-    runs-on: ubuntu-22.04
+  build:
+    strategy:
+      matrix:
+        # Old glibc on purpose, so the binaries start on Kali and older Debian and Ubuntu.
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: cargo xtask dist
       - uses: actions/upload-artifact@v4
         with:
-          name: deskpilot-linux
+          name: deskpilot-${{ matrix.os }}
           path: target/dist/
-      - if: github.ref_type == 'tag'
-        run: gh release create "$GITHUB_REF_NAME" target/dist/* --draft --generate-notes --verify-tag
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cat SHA256SUMS-* > SHA256SUMS && rm SHA256SUMS-* && sha256sum -c SHA256SUMS
+        working-directory: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -1,4 +1,4 @@
-//! `cargo xtask dist`: release binaries and their SHA256SUMS in `target/dist`.
+//! `cargo xtask dist`: release binaries and their SHA256SUMS-<os> in `target/dist`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -58,7 +58,8 @@ fn collect(target: &Path) -> io::Result<PathBuf> {
         let bytes = fs::read(built)?;
         sums.push_str(&sum_line(&bytes, &name));
     }
-    fs::write(out.join("SHA256SUMS"), sums)?;
+    // One file per OS, so the release job can join them without overwriting.
+    fs::write(out.join(format!("SHA256SUMS-{}", env::consts::OS)), sums)?;
     Ok(out)
 }
 
