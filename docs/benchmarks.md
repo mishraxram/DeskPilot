@@ -175,6 +175,10 @@ approvals on the owner's instruction, so this proves no human gate.
 | `press_key` Ctrl+N, expect the new tab | a2504cb | 7 / 7 that ran `verified`; 1 more refused before running (`paused: the user touched the keyboard or mouse`) |
 | Esc twice, then `observe` | a2504cb | refused: `stopped by Esc Esc or a lost input monitor` |
 
-The one refusal was not reproduced. The monitor counts key presses, button presses and pointer
-motion from the QEMU devices, so a late key or a pointer move over the VM window is the likely
-cause; this is not proven.
+The one refusal was not reproduced and its cause is not proven. Two candidates:
+
+- A race in the product: the input count is taken after the approval is read from the terminal, but
+  the monitor thread may count that same Enter press later, and then the approved step is refused.
+  A real keyboard would hit this too.
+- Test noise: the monitor also counts pointer motion, so the host pointer moving over the VM window
+  pauses the step.
