@@ -13,9 +13,16 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
         AtRole::Entry | AtRole::PasswordText | AtRole::SpinButton => Role::TextField,
         AtRole::Text if states.contains(State::Editable) => Role::TextField,
         // Everything else that carries words is page text: data to read, never a target.
-        AtRole::Text | AtRole::Label | AtRole::Static | AtRole::Paragraph | AtRole::Alert => {
-            Role::Text
-        }
+        AtRole::Text
+        | AtRole::Label
+        | AtRole::Static
+        | AtRole::Paragraph
+        | AtRole::Alert
+        | AtRole::Heading
+        | AtRole::Caption
+        | AtRole::Comment
+        | AtRole::Notification
+        | AtRole::InfoBar => Role::Text,
         AtRole::Link => Role::Link,
         AtRole::Menu | AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => {
             Role::MenuItem
@@ -91,6 +98,11 @@ mod tests {
             AtRole::Static,
             AtRole::Paragraph,
             AtRole::Alert,
+            AtRole::Heading,
+            AtRole::Caption,
+            AtRole::Comment,
+            AtRole::Notification,
+            AtRole::InfoBar,
         ] {
             assert_eq!(role(kind, showing()), Some(Role::Text));
         }

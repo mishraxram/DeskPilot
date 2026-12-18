@@ -368,3 +368,22 @@ Gaps found:
   window that is not in front and no tool switches windows, so Mousepad is unreachable.
 - X11 `observe` returns no plain page text (confirmations, error messages).
 - The MCP tools do not tell the client which app names are allowed.
+
+## 2026-12-18: page text and allowed-apps error in `observe`, Kali X11 VM
+
+Binaries: `deskpilot` sha256 `e496a60f4e6cd1ee…`, `deskpilotd` sha256 `1d24b5c131ead1f0…`
+(release, Linux). No model. `deskpilotd --mode dry-run --app firefox-esr`, MCP client
+on the contact-form fixture page (`/home/kali/dp/obs2.py`, `obs3.py`).
+
+| check | result |
+|---|---|
+| observe reply | 35 elements, 3299 chars, `truncated` false, ids equal to positions |
+| page text runs | 4 `Text` elements, ids 31-34: "Contact form" (the `<h1>`), "Full name", "City", "Message" |
+| controls before text | 31 elements: buttons, tabs, 3 text fields; "Submit" is `Button` id 30 |
+| out-of-scope `observe` (`mousepad`) | error "app is out of scope; allowed apps: firefox-esr" |
+| `click_element` on a `Text` run (id 31) | refused: "policy refused: malformed action" |
+
+First run listed only the three labels; the `<h1>` was dropped because Firefox reports it as
+AT-SPI `Heading`, which the role map did not have. After adding `Heading`, `Caption`, `Comment`,
+`Notification` and `InfoBar` it is listed as a `Text` run. Not run in the VM: the `[redacted]`
+path (unit tests only), Windows `observe` with page text (CI compiles it; no VM run).

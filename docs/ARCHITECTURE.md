@@ -277,6 +277,7 @@ The code is smaller than this proposal. Differences:
 - Not built: high-impact app rules, the default-deny app list, the repeat guard.
 - `policy::Safety` holds the kill switch and pause state; each driver watches input itself (`driver-x11` `monitor.rs` on its own connection, low-level hooks on Windows). Pause on injected mouse input is VM tested on Windows at driver level (`win_act`); keyboard pause, pause through the daemon and pause on Linux are not tested on a desktop. After Esc Esc the daemon must be restarted.
 - `driver-x11` `act` has run in the Kali VM against Mousepad only (`benchmarks.md`). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
+- Page text (`Role::Text`) is listed after the controls, so ids stay equal to positions, and is refused as a target (`Reject::Malformed`). `contract::append_text` cleans it onto one line, caps it at 200 runs, 500 chars each and 16 KiB, and replaces a run whole by `[redacted]` when it names a secret or holds a card number. `driver-x11` reads a text run's words from the AT-SPI Text interface; `driver-windows` uses the control name (the Text pattern is not read yet). Caps are fixed without eval numbers yet.
 - Not created yet: the `models`, `skills` and `ui` crates.
 
 ### `act` on X11: designs considered
