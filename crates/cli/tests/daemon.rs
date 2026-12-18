@@ -1,0 +1,254 @@
+//! The daemon's request handling and terminal approval, on the mock driver.
+
+use std::sync::mpsc::{self, Sender};
+use std::time::Duration;
+
+use cli::{Audited, Daemon, TerminalApprover};
+use contract::*;
+use driver_mock::MockDriver;
+use mcp::wire::{Expect, Request, Response};
+use policy::{Approval, ApprovedAction, Approver, Driver, DriverError, Mode, Policy};
+
+fn element(id: u32, role: Role, name: &str) -> Element {
+    Element {
+        id: ElementId(id),
+        role,
+        name: name.into(),
+        value: None,
+        path: vec![],
+        bounds: None,
+        secret: false,
+        enabled: true,
+        focused: false,
+    }
+}
+
+fn mock(app: &str) -> MockDriver {
+    let window = WindowId {
+        app: app.into(),
+        pid: 1,
+        handle: 2,
+        title: "Untitled".into(),
+    };
+    MockDriver::new(window, vec![element(1, Role::TextField, "Body")])
+}
+
+/// Another window takes over between the approval and the action.
+struct Switched(MockDriver);
+impl Driver for Switched {
+    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
+        self.0.observe(scope)
+    }
+    fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
+        self.0.window.handle = 9;
+        self.0.act(action)
+    }
+}
+
+#[test]
+fn a_changed_window_is_rejected() {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let yes = Box::new(Always(Approval::Yes));
+    let policy = Policy::new(Mode::Review, scope, yes, TaskId(1), timeout);
+    let driver = Box::new(Switched(mock("mousepad")));
+    let mut d = Daemon::new(driver, policy, Vec::new());
+    let seen = observe(&mut d);
+    let (state, detail) = status(d.handle(type_text(seen)));
+    assert_eq!(state, "error", "{detail}");
+    assert!(detail.contains("window"), "{detail}");
+}
+
+/// Answers the same thing every time.
+struct Always(Approval);
+impl Approver for Always {
+    fn ask(&mut self, _: &Action) -> Approval {
+        self.0
+    }
+}
+
+fn daemon(mode: Mode, driver: MockDriver, answer: Approval) -> Daemon<Vec<u8>> {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let policy = Policy::new(mode, scope, Box::new(Always(answer)), TaskId(1), timeout);
+    Daemon::new(Box::new(driver), policy, Vec::new())
+}
+
+fn observe(daemon: &mut Daemon<Vec<u8>>) -> u64 {
+    let reply = daemon.handle(Request::Observe {
+        app: "mousepad".into(),
+    });
+    let Response::Screen { observation_id, .. } = reply else {
+        panic!("{reply:?}")
+    };
+    observation_id
+}
+
+fn type_text(observation_id: u64) -> Request {
+    Request::TypeText {
+        observation_id,
+        element_id: 1,
+        text: "hello".into(),
+        expect: None,
+    }
+}
+
+fn status(reply: Response) -> (String, String) {
+    match reply {
+        Response::Step { status, detail } => (status, detail),
+        Response::Error { message } => ("refused".into(), message),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn audit(daemon: &Daemon<Vec<u8>>) -> String {
+    String::from_utf8(daemon.audit_output().clone()).unwrap()
+}
+
+#[test]
+fn approved_text_is_typed_verified_and_logged_without_the_text() {
+    let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let seen = observe(&mut d);
+    let (state, detail) = status(d.handle(type_text(seen)));
+    assert_eq!(state, "verified", "{detail}");
+    let log = audit(&d);
+    assert!(log.contains("verified"), "{log}");
+    assert!(!log.contains("hello"), "{log}");
+}
+
+#[test]
+fn dry_run_and_timeout_run_nothing() {
+    for (mode, answer) in [
+        (Mode::DryRun, Approval::Yes),
+        (Mode::Review, Approval::TimedOut),
+    ] {
+        let mut d = daemon(mode, mock("mousepad"), answer);
+        let seen = observe(&mut d);
+        assert_eq!(status(d.handle(type_text(seen))).0, "not_run");
+        // The field is still empty.
+        let reply = d.handle(Request::Observe {
+            app: "mousepad".into(),
+        });
+        let Response::Screen { elements, .. } = reply else {
+            panic!("{reply:?}")
+        };
+        assert_eq!(elements[0].value, None);
+    }
+}
+
+#[test]
+fn an_old_observation_id_is_rejected() {
+    let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let old = observe(&mut d);
+    let new = observe(&mut d);
+    assert_ne!(old, new);
+    assert_eq!(status(d.handle(type_text(old))).0, "refused");
+}
+
+#[test]
+fn an_app_outside_the_scope_is_never_read() {
+    let mut d = daemon(Mode::Review, mock("keepassxc"), Approval::Yes);
+    for app in ["keepassxc", "mousepad"] {
+        let reply = d.handle(Request::Observe { app: app.into() });
+        assert!(matches!(reply, Response::Error { .. }), "{reply:?}");
+    }
+}
+
+#[test]
+fn press_key_needs_a_focused_element() {
+    let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let observation_id = observe(&mut d);
+    let reply = d.handle(Request::PressKey {
+        observation_id,
+        key: "enter".into(),
+        ctrl: false,
+        alt: false,
+        shift: false,
+        expect: Expect::TargetValue("x".into()),
+    });
+    assert_eq!(status(reply).0, "refused");
+}
+
+/// An action as the policy would hand it to the approver.
+fn action(timeout: Duration) -> Action {
+    Action {
+        action_id: ActionId(1),
+        task_id: TaskId(1),
+        window: WindowId {
+            app: "mousepad".into(),
+            pid: 1,
+            handle: 2,
+            title: "Untitled".into(),
+        },
+        observation_id: ObservationId(1),
+        kind: ActionKind::TypeText("a\nyes".into()),
+        target: Target {
+            id: ElementId(1),
+            role: Role::TextField,
+            name: "Body".into(),
+        },
+        risk: RiskClass::ReversibleEdit,
+        timeout,
+        expect: Expectation::TargetValue("a\nyes".into()),
+    }
+}
+
+/// Ask after typing `early`, then answer with `late` once the prompt is up.
+fn ask(early: &[&str], late: Option<&'static str>) -> Approval {
+    let (send, lines) = mpsc::channel();
+    for line in early {
+        send.send(line.to_string()).unwrap();
+    }
+    let screen = Screen {
+        send: send.clone(),
+        late,
+    };
+    let mut approver = TerminalApprover::new(lines, screen);
+    approver.ask(&action(Duration::from_millis(50)))
+}
+
+/// A terminal whose user types only after something was shown.
+struct Screen {
+    send: Sender<String>,
+    late: Option<&'static str>,
+}
+impl std::io::Write for Screen {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        if let Some(line) = self.late.take() {
+            self.send.send(line.to_string()).unwrap();
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn only_an_exact_yes_typed_after_the_prompt_approves() {
+    assert_eq!(ask(&[], Some("yes")), Approval::Yes);
+    for other in ["y", "YES", "yes please", ""] {
+        assert_eq!(ask(&[], Some(other)), Approval::No, "{other:?}");
+    }
+    // Typed before the question: thrown away.
+    assert_eq!(ask(&["yes"], None), Approval::TimedOut);
+}
+
+#[test]
+fn an_answer_that_cannot_be_logged_is_a_no() {
+    struct Full;
+    impl std::io::Write for Full {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("disk full"))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut approver = Audited::new(Box::new(Always(Approval::Yes)), Full);
+    assert_eq!(approver.ask(&action(Duration::from_secs(1))), Approval::No);
+}

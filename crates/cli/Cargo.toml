@@ -11,6 +11,17 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+contract.workspace = true
+policy.workspace = true
+core = { path = "../core" }
+mcp = { path = "../mcp" }
+serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+driver-x11 = { path = "../driver-x11" }
+
+[dev-dependencies]
+driver-mock.workspace = true
 
 [[bin]]
 name = "deskpilot"

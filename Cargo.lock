@@ -358,6 +358,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "contract",
+ "core",
+ "driver-mock",
+ "driver-x11",
+ "mcp",
+ "policy",
+ "serde_json",
 ]
 
 [[package]]
