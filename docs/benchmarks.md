@@ -303,3 +303,24 @@ The `overlay` spike did not start: `Error: OpenGL(PainterError("egui_glow requir
 |---|---|---|
 | click | 40.56 ms | 58.68 ms |
 | type | 67.63 ms | 80.48 ms |
+
+## 2026-12-18: 20 scripted clicks, `driver-x11`, Kali X11 VM
+
+Kali 2026.3 guest in QEMU/KVM, firefox-esr with two tabs, no model. Harness:
+`crates/driver-x11/examples/clicks.rs` (VM only). Driver-level path through `Policy` in Act mode with
+an approver that always says no, so only tab clicks (`Navigation`) can run. A click counts when the
+window title changes to the clicked tab. Binary sha256 `2718520f2d20383e…`.
+
+| Run | Clicks verified | Note |
+| --- | --- | --- |
+| before the fix | 0 / 20 | "the element cannot be clicked": Firefox names a tab's click `switch`, and `GetActions` returns an empty translated name |
+| 1 (earlier binary `424ef3336acfb125…`) | 20 / 20 | harness then failed: observe right after a click found no window matching the active one |
+| 2 | 19 / 20 | setup error: the target tab was already selected at the start (`ctrl+1` does not select a tab in Firefox on Linux) |
+| 3 | 20 / 20 | started with `alt+1` |
+
+Refused in run 3: repeated action id (`Duplicate`), old observation (`Stale`), wrong window handle
+(`WindowChanged`), button relabelled as tab (`TargetMismatch`). A button click asked and was denied.
+
+Setup: Firefox must be started with accessibility on (`org.a11y.Status IsEnabled` true and
+`GNOME_ACCESSIBILITY=1`). Known issue: `observe` can fail for a moment right after a tab switch, until
+AT-SPI reports the new title. Not run on Windows yet.

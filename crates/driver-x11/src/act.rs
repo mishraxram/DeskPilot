@@ -13,6 +13,12 @@ use crate::{X11Driver, os, walk};
 /// Action names that mean what a mouse click means.
 const CLICKS: [&str; 4] = ["click", "press", "toggle", "activate"];
 
+/// Firefox names a tab's click "switch". Only tabs: the policy auto-runs them.
+fn is_click(role: Role, name: &str) -> bool {
+    let name = name.to_lowercase();
+    CLICKS.contains(&name.as_str()) || (role == Role::Tab && name == "switch")
+}
+
 impl X11Driver {
     pub(crate) fn perform(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
         let action = approved.action();
@@ -101,14 +107,19 @@ async fn click(
         .build()
         .await
         .map_err(os)?;
-    let actions = proxy.get_actions().await.map_err(os)?;
+    // GetActions gives translated names (empty in Firefox); GetName gives the real one.
+    let count = proxy.get_actions().await.map_err(os)?.len();
+    let mut found = None;
+    for index in 0..count as i32 {
+        if is_click(role, &proxy.get_name(index).await.map_err(os)?) {
+            found = Some(index);
+            break;
+        }
+    }
     // shortcut: no pointer fallback for elements without an action; add an XTest
     // click with a hit test when a real app needs one.
-    let index = actions
-        .iter()
-        .position(|a| CLICKS.contains(&a.name.to_lowercase().as_str()))
-        .ok_or_else(|| DriverError::Os("the element cannot be clicked".into()))?;
-    accepted(proxy.do_action(index as i32).await.map_err(os)?)
+    let index = found.ok_or_else(|| DriverError::Os("the element cannot be clicked".into()))?;
+    accepted(proxy.do_action(index).await.map_err(os)?)
 }
 
 /// Replaces the field's whole text.
@@ -133,5 +144,18 @@ fn accepted(done: bool) -> Result<(), DriverError> {
     match done {
         true => Ok(()),
         false => Err(DriverError::Os("the app refused the action".into())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switch_is_a_click_on_tabs_only() {
+        assert!(is_click(Role::Tab, "Switch"));
+        assert!(is_click(Role::Button, "Press"));
+        assert!(!is_click(Role::Button, "switch"));
+        assert!(!is_click(Role::Tab, "close"));
     }
 }
