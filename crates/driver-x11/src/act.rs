@@ -24,6 +24,8 @@ impl X11Driver {
         // Policy rated the observation it was handed; this is the driver's own.
         check_target(action, seen)?;
 
+        // A stopped or interrupted step must not even raise the window.
+        approved.check_interrupt()?;
         // The approval was typed elsewhere: bring the target back to the front.
         self.x11.activate(action.window.handle)?;
         // The screen may have changed since it was observed: read it again.

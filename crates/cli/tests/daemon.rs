@@ -7,7 +7,7 @@ use cli::{Audited, Daemon, TerminalApprover};
 use contract::*;
 use driver_mock::MockDriver;
 use mcp::wire::{Expect, Request, Response};
-use policy::{Approval, ApprovedAction, Approver, Driver, DriverError, Mode, Policy};
+use policy::{Approval, ApprovedAction, Approver, Driver, DriverError, Mode, Policy, Safety};
 
 fn element(id: u32, role: Role, name: &str) -> Element {
     Element {
@@ -43,6 +43,27 @@ impl Driver for Switched {
         self.0.window.handle = 9;
         self.0.act(action)
     }
+}
+
+#[test]
+fn nothing_is_read_after_a_stop() {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let safety = Safety::default();
+    let yes = Box::new(Always(Approval::Yes));
+    let policy = Policy::new(Mode::Review, scope, yes, TaskId(1), timeout).guarded(safety.clone());
+    let mut d = Daemon::new(Box::new(mock("mousepad")), policy, Vec::new());
+    observe(&mut d);
+    safety.stop();
+    let reply = d.handle(Request::Observe {
+        app: "mousepad".into(),
+    });
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(message, Reject::Stopped.to_string());
 }
 
 #[test]

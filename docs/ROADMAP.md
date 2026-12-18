@@ -30,6 +30,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | `deskpilotd` and `deskpilot mcp` on Windows | They talk over a Unix socket. Windows needs a named pipe limited to the current user. Needed before Phase 1 closes. |
 | `act` on Windows | `driver-x11` has `act`; `driver-windows` is not written yet. Needed before Phase 1 closes. |
 | Esc-Esc and pause on user input on Windows | `driver-x11` has the input monitor (XInput2). `driver-windows` needs low-level hooks. Needed before Phase 1 closes. |
+| Pause that lasts | User input cancels only the action in flight. The next proposal still prompts in Review, and a navigation step still auto-runs in Act (the daemon offers only Dry Run and Review today). Needed before Act mode ships. |
 | Audit tells Esc Esc from "no" | A prompt ended by Esc Esc is logged as decision "No". Needs its own decision value before Phase 1 closes. |
 | Arrow keys, non Latin-1 `PressKey` on X11 | Rejected as malformed. Add when a task needs them. |
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |

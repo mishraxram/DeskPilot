@@ -74,6 +74,11 @@ impl Policy {
         self
     }
 
+    /// True after Esc Esc: nothing more may be read or done.
+    pub fn is_stopped(&self) -> bool {
+        self.safety.is_stopped()
+    }
+
     /// Apps this task may read and act on.
     pub fn scope(&self) -> &AppScope {
         &self.scope
