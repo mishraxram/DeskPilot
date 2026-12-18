@@ -2,7 +2,7 @@
 
 Status: 2026-12-17. The Kali image matches its SHA256, boots, and both Kali spikes pass (numbers in
 `docs/benchmarks.md`). The Windows ISO is downloaded (Windows 11 Enterprise **LTSC** evaluation, not
-regular Enterprise). Windows was installed on 2026-12-18 and the tree spike passed; the overlay spike has not run. The virtio-win download
+regular Enterprise). Windows was installed on 2026-12-18 and the tree spike passed; the overlay spike did not start there (no OpenGL 2.0). The virtio-win download
 finished; its checksum is not yet compared. The Kali VM has no `clean` snapshot yet.
 
 Windows ISO SHA256, computed locally and **not verified against the publisher**:
@@ -108,7 +108,7 @@ How to run, inside a VM only:
 Checked on the Kali host on 2026-12-17: `x11-tree` and `overlay` build and pass clippy, and the one
 `x11-tree` unit test passes. With the `x86_64-pc-windows-gnu` target,
 `win-tree` and `overlay` also pass clippy and build release `.exe` files. `win-tree` passed in the Windows 11
-VM on 2026-12-18 (`docs/benchmarks.md`); `overlay` has not run on Windows.
+VM on 2026-12-18 (`docs/benchmarks.md`); `overlay` did not start in that VM (no OpenGL 2.0), so it is untested on Windows.
 The Kali runs are recorded in `docs/benchmarks.md`. On Linux `win-tree` is only a stub.
 
 Binaries: Kali spikes build natively here. Windows spikes are cross-compiled with the GNU target. CI
@@ -120,7 +120,7 @@ keeps using MSVC, so a spike that passes is not proof that the MSVC build behave
 |---|---|---|
 | 1 | Real apps expose too few elements in the accessibility tree, so the vision tier carries most tasks. | in both VMs, at least 90% of the controls that the 30 tasks need have a role and a usable name |
 | 2 | Kali AT-SPI is too slow or flaky for step-by-step verification. | the Kali spike reads a window in under 500 ms at p95 over 100 runs with no failure **Disproven on Kali** (2026-12-17, `docs/benchmarks.md`); Windows 11 Notepad read measured 2026-12-18, too few runs to judge. |
-| 3 | The click-through overlay does not work on Xfce X11. | the overlay spike passes on Kali with the default compositor **Disproven on Kali** (2026-12-17, `docs/benchmarks.md`); Windows not tested. |
+| 3 | The click-through overlay does not work on Xfce X11. | the overlay spike passes on Kali with the default compositor **Disproven on Kali** (2026-12-17, `docs/benchmarks.md`); Windows not tested (the VM has no OpenGL 2.0). |
 | 4 | Windows lags, because the host is Linux and Windows only runs in one VM and in CI. | the Windows spike passes in the VM and CI is green on `windows-latest` in the same week |
 | 5 | Scope is too big for one person new to Rust (two drivers, policy, MCP in Phase 1). | the three spikes are done within one week and the first Kali driver `observe` within two |
 

@@ -24,7 +24,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 
 | Gap | Reason |
 |---|---|
-| Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner, started 2026-12-18: the VM runs and the UIA tree spike passed. The 15 Windows tasks fail cleanly in the VM. The overlay spike has not run on Windows, so Phase 0 stays open and is not tagged. |
+| Windows spikes and VM (Phase 0) | Deferred 2026-12-17 by the owner, started 2026-12-18: the VM runs and the UIA tree spike passed. The 15 Windows tasks fail cleanly in the VM. The overlay spike was tried on 2026-12-18 and did not start in the VM (no OpenGL 2.0 on the basic display adapter), so it is untested on Windows. Phase 0 stays open and is not tagged. |
 | Store apps on Windows | `driver-windows` refuses every `applicationframehost.exe` window, because it cannot yet tell which app is inside. |
 | Unlabelled OTP or PIN | Neither driver detects one by value; only card numbers are caught that way. Password and secret-named fields are redacted. |
 | `deskpilotd` and `deskpilot mcp` on Windows | Built over a named pipe limited to the current user. Windows 11 VM runs (`benchmarks.md`, 2026-12-18) passed observe, click_element, press_key and type_text through the daemon, and a second account was refused. The audit log takes its folder's permissions there. |

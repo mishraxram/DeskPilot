@@ -290,3 +290,16 @@ not under `-snapshot`.
 
 Not checked with the CI binaries: `act`, `deskpilot mcp`, the ACTING banner. The empty-agent row is a floor,
 not a benchmark result.
+
+## 2026-12-18: overlay attempt and `win_act` re-run, Windows 11 VM
+
+Windows 11 Enterprise LTSC Eval 26100.1742, 1280x800 (Microsoft Basic Display Adapter), `-snapshot`, no network, no model. GNU cross build of commit `a2069cd`. One run. Approvals were piped, and mouse and Esc input was injected by QEMU, so no human gate is proven.
+
+The `overlay` spike did not start: `Error: OpenGL(PainterError("egui_glow requires opengl 2.0+. "))`, exit 1. Its see-through, on-top and click-through checks were therefore not run.
+
+`win_act` against `mshta.exe` gave the same outcomes as the eight cases in the act section above, including `UserInput` after a mouse move and `Stopped` after Esc Esc.
+
+| Action (n=10) | p50 | p95 |
+|---|---|---|
+| click | 40.56 ms | 58.68 ms |
+| type | 67.63 ms | 80.48 ms |
