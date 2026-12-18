@@ -21,5 +21,8 @@ pub trait Driver {
     /// Read the active window as a list of elements.
     fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError>;
     /// Perform one approved action, or refuse it.
+    ///
+    /// The target's role and name must match the driver's own last
+    /// observation: the policy rated the risk from the one it was handed.
     fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError>;
 }

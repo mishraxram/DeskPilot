@@ -3,7 +3,7 @@
 mod common;
 
 use agent_core::{StepError, StepResult, step};
-use common::{Yes, click_send, element, mock, scope, type_to};
+use common::{approve, click_send, element, mock, policy, scope, type_to};
 use contract::*;
 use driver_mock::MockDriver;
 use policy::*;
@@ -11,14 +11,14 @@ use policy::*;
 #[test]
 fn typed_text_is_verified() {
     let mut driver = mock();
-    let result = step(&mut driver, &scope(), Mode::Review, &mut Yes, type_to);
+    let result = step(&mut driver, &mut policy(Mode::Review), type_to);
     assert!(matches!(result, Ok(StepResult::Verified)), "{result:?}");
 }
 
 #[test]
 fn default_mode_performs_nothing() {
     let mut driver = mock();
-    let result = step(&mut driver, &scope(), Mode::default(), &mut Yes, click_send);
+    let result = step(&mut driver, &mut policy(Mode::default()), click_send);
     assert!(matches!(
         result,
         Ok(StepResult::NotRun(o)) if matches!(*o, Outcome::ShowPlan(_))
@@ -29,7 +29,7 @@ fn default_mode_performs_nothing() {
 #[test]
 fn missing_result_is_an_error_after_one_try() {
     let mut driver = mock();
-    let result = step(&mut driver, &scope(), Mode::Act, &mut Yes, click_send);
+    let result = step(&mut driver, &mut policy(Mode::Act), click_send);
     assert!(matches!(result, Err(StepError::NotVerified)));
     assert_eq!(driver.performed.len(), 1);
 }
@@ -38,7 +38,7 @@ fn missing_result_is_an_error_after_one_try() {
 fn click_that_shows_the_result_is_verified() {
     let mut driver = mock();
     driver.on_click = vec![element(3, Role::Unknown, "Sent")];
-    let result = step(&mut driver, &scope(), Mode::Act, &mut Yes, click_send);
+    let result = step(&mut driver, &mut policy(Mode::Act), click_send);
     assert!(matches!(result, Ok(StepResult::Verified)), "{result:?}");
 }
 
@@ -46,7 +46,7 @@ fn click_that_shows_the_result_is_verified() {
 fn a_result_that_was_already_there_is_not_verified() {
     let mut driver = mock();
     driver.elements.push(element(3, Role::Unknown, "Sent"));
-    let result = step(&mut driver, &scope(), Mode::Act, &mut Yes, click_send);
+    let result = step(&mut driver, &mut policy(Mode::Act), click_send);
     assert!(matches!(result, Err(StepError::NotVerified)), "{result:?}");
 }
 
@@ -68,7 +68,7 @@ impl Driver for LosesScreen {
 #[test]
 fn a_failed_read_after_acting_does_not_look_like_a_refusal() {
     let mut driver = LosesScreen(mock(), 0);
-    let result = step(&mut driver, &scope(), Mode::Act, &mut Yes, click_send);
+    let result = step(&mut driver, &mut policy(Mode::Act), click_send);
     assert!(
         matches!(result, Err(StepError::AfterAction(_))),
         "{result:?}"
@@ -80,16 +80,9 @@ fn a_failed_read_after_acting_does_not_look_like_a_refusal() {
 fn driver_refuses_a_second_action_from_an_old_observation() {
     let mut driver = mock();
     let seen = driver.observe(&scope()).unwrap();
-    let approve = |id| {
-        let mut action = click_send(&seen);
-        action.action_id = ActionId(id);
-        let out = authorize(action, &seen, &scope(), Mode::Act, &mut Yes).unwrap();
-        let Outcome::Run(approved) = out else {
-            panic!("{out:?}")
-        };
-        approved
-    };
-    let (first, second) = (approve(1), approve(2));
+    let mut policy = policy(Mode::Act);
+    let first = approve(&mut policy, &seen, click_send(&seen));
+    let second = approve(&mut policy, &seen, click_send(&seen));
     driver.act(&first).unwrap();
     assert!(matches!(
         driver.act(&second),
@@ -115,6 +108,6 @@ impl Driver for CutList {
 #[test]
 fn a_cut_list_before_acting_cannot_prove_a_new_result() {
     let mut driver = CutList(mock(), 0);
-    let result = step(&mut driver, &scope(), Mode::Act, &mut Yes, click_send);
+    let result = step(&mut driver, &mut policy(Mode::Act), click_send);
     assert!(matches!(result, Err(StepError::NotVerified)), "{result:?}");
 }

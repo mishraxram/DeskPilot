@@ -51,11 +51,24 @@ pub fn scope() -> AppScope {
     }
 }
 
-pub fn action(seen: &Observation, index: usize, kind: ActionKind, expect: Expectation) -> Action {
+/// A policy for app "mail" whose user always says yes.
+pub fn policy(mode: Mode) -> Policy {
+    let timeout = Duration::from_secs(5);
+    Policy::new(mode, scope(), Box::new(Yes), TaskId(1), timeout)
+}
+
+/// Approve a proposal that must be allowed to run.
+pub fn approve(policy: &mut Policy, seen: &Observation, proposal: Proposal) -> ApprovedAction {
+    let out = policy.authorize(proposal, seen).unwrap();
+    let Outcome::Run(approved) = out else {
+        panic!("{out:?}")
+    };
+    approved
+}
+
+pub fn action(seen: &Observation, index: usize, kind: ActionKind, expect: Expectation) -> Proposal {
     let target = &seen.elements[index];
-    Action {
-        action_id: ActionId(1),
-        task_id: TaskId(1),
+    Proposal {
         window: seen.window.clone(),
         observation_id: seen.id,
         kind,
@@ -64,13 +77,11 @@ pub fn action(seen: &Observation, index: usize, kind: ActionKind, expect: Expect
             role: target.role,
             name: target.name.clone(),
         },
-        risk: RiskClass::ReadOnly,
-        timeout: Duration::from_secs(5),
         expect,
     }
 }
 
-pub fn type_to(seen: &Observation) -> Action {
+pub fn type_to(seen: &Observation) -> Proposal {
     let text = "a@b.c".to_string();
     action(
         seen,
@@ -80,7 +91,7 @@ pub fn type_to(seen: &Observation) -> Action {
     )
 }
 
-pub fn click_send(seen: &Observation) -> Action {
+pub fn click_send(seen: &Observation) -> Proposal {
     action(
         seen,
         1,

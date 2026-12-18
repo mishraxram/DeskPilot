@@ -1,16 +1,27 @@
 //! Risk table and mode rules.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use contract::*;
 use policy::*;
 
-struct Answer(Approval, u32);
+struct Answer(Approval, Rc<Cell<u32>>);
 impl Approver for Answer {
     fn ask(&mut self, _: &Action) -> Approval {
-        self.1 += 1;
+        self.1.set(self.1.get() + 1);
         self.0
     }
+}
+
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// A policy for app "mail" and a count of the questions it asked.
+fn policy(mode: Mode, answer: Approval) -> (Policy, Rc<Cell<u32>>) {
+    let asked = Rc::new(Cell::new(0));
+    let user = Box::new(Answer(answer, asked.clone()));
+    (Policy::new(mode, scope(), user, TaskId(1), TIMEOUT), asked)
 }
 
 fn window() -> WindowId {
@@ -42,10 +53,8 @@ fn screen(role: Role, name: &str, secret: bool) -> Observation {
     }
 }
 
-fn click(seen: &Observation) -> Action {
-    Action {
-        action_id: ActionId(1),
-        task_id: TaskId(1),
+fn click(seen: &Observation) -> Proposal {
+    Proposal {
         window: seen.window.clone(),
         observation_id: seen.id,
         kind: ActionKind::Click,
@@ -54,8 +63,6 @@ fn click(seen: &Observation) -> Action {
             role: seen.elements[0].role,
             name: seen.elements[0].name.clone(),
         },
-        risk: RiskClass::ReadOnly,
-        timeout: Duration::from_secs(5),
         expect: Expectation::Present(Role::Button, "OK".into()),
     }
 }
@@ -111,30 +118,44 @@ fn only_listed_cases_are_low_risk() {
 }
 
 #[test]
-fn send_in_any_language_asks_even_if_caller_says_read_only() {
+fn send_in_any_language_asks() {
     for name in ["Send", "Senden", "भेजें"] {
         let seen = screen(Role::Button, name, false);
-        let mut user = Answer(Approval::Yes, 0);
-        let out = authorize(click(&seen), &seen, &scope(), Mode::Act, &mut user).unwrap();
+        let (mut policy, asked) = policy(Mode::Act, Approval::Yes);
+        let out = policy.authorize(click(&seen), &seen).unwrap();
         let Outcome::Run(approved) = out else {
             panic!("{out:?}")
         };
         assert_eq!(approved.action().risk, RiskClass::External);
-        assert_eq!(user.1, 1);
+        assert_eq!(asked.get(), 1);
     }
+}
+
+#[test]
+fn the_policy_stamps_task_timeout_and_unique_rising_ids() {
+    let seen = screen(Role::Tab, "Sent", false);
+    let mut ids = vec![];
+    // Two policies: a driver remembers ids across tasks.
+    for _ in 0..2 {
+        let (mut policy, _) = policy(Mode::Act, Approval::Yes);
+        for _ in 0..2 {
+            let out = policy.authorize(click(&seen), &seen).unwrap();
+            let Outcome::Run(approved) = out else {
+                panic!("{out:?}")
+            };
+            assert_eq!(approved.action().task_id, TaskId(1));
+            assert_eq!(approved.action().timeout, TIMEOUT);
+            ids.push(approved.action().action_id.0);
+        }
+    }
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "{ids:?}");
 }
 
 #[test]
 fn no_answer_and_timeout_deny() {
     let seen = screen(Role::Button, "Send", false);
     for answer in [Approval::No, Approval::TimedOut] {
-        let out = authorize(
-            click(&seen),
-            &seen,
-            &scope(),
-            Mode::Act,
-            &mut Answer(answer, 0),
-        );
+        let out = policy(Mode::Act, answer).0.authorize(click(&seen), &seen);
         assert!(matches!(out, Ok(Outcome::Denied(a)) if a == answer));
     }
 }
@@ -142,82 +163,83 @@ fn no_answer_and_timeout_deny() {
 #[test]
 fn default_mode_and_guide_never_approve() {
     let seen = screen(Role::Button, "Send", false);
-    let mut user = Answer(Approval::Yes, 0);
-    let dry = authorize(click(&seen), &seen, &scope(), Mode::default(), &mut user);
-    assert!(matches!(dry, Ok(Outcome::ShowPlan(_))));
-    let guide = authorize(click(&seen), &seen, &scope(), Mode::Guide, &mut user);
-    assert!(matches!(guide, Ok(Outcome::Highlight(_))));
-    assert_eq!(user.1, 0);
+    let (mut dry, asked_dry) = policy(Mode::default(), Approval::Yes);
+    let out = dry.authorize(click(&seen), &seen);
+    assert!(matches!(out, Ok(Outcome::ShowPlan(_))));
+    let (mut guide, asked_guide) = policy(Mode::Guide, Approval::Yes);
+    let out = guide.authorize(click(&seen), &seen);
+    assert!(matches!(out, Ok(Outcome::Highlight(_))));
+    assert_eq!(asked_dry.get() + asked_guide.get(), 0);
 }
 
 #[test]
 fn review_asks_for_navigation_and_act_does_not() {
     let seen = screen(Role::Tab, "Sent", false);
-    let mut user = Answer(Approval::Yes, 0);
-    authorize(click(&seen), &seen, &scope(), Mode::Act, &mut user).unwrap();
-    assert_eq!(user.1, 0);
-    authorize(click(&seen), &seen, &scope(), Mode::Review, &mut user).unwrap();
-    assert_eq!(user.1, 1);
+    for (mode, questions) in [(Mode::Act, 0), (Mode::Review, 1)] {
+        let (mut policy, asked) = policy(mode, Approval::Yes);
+        policy.authorize(click(&seen), &seen).unwrap();
+        assert_eq!(asked.get(), questions, "{mode:?}");
+    }
 }
 
 #[test]
 fn act_asks_before_a_reversible_edit() {
     let seen = screen(Role::CheckBox, "Subscribe", false);
-    let mut user = Answer(Approval::Yes, 0);
-    authorize(click(&seen), &seen, &scope(), Mode::Act, &mut user).unwrap();
-    assert_eq!(user.1, 1);
+    let (mut policy, asked) = policy(Mode::Act, Approval::Yes);
+    policy.authorize(click(&seen), &seen).unwrap();
+    assert_eq!(asked.get(), 1);
 }
 
 #[test]
 fn a_key_press_needs_the_focused_element() {
     let mut seen = screen(Role::TextField, "To", false);
     seen.elements[0].focused = false;
-    let mut action = click(&seen);
-    action.kind = press(Key::Tab, false, false);
-    let mut user = Answer(Approval::Yes, 0);
-    let out = authorize(action, &seen, &scope(), Mode::Act, &mut user);
+    let mut proposal = click(&seen);
+    proposal.kind = press(Key::Tab, false, false);
+    let out = policy(Mode::Act, Approval::Yes)
+        .0
+        .authorize(proposal, &seen);
     assert_eq!(out.unwrap_err(), Reject::NotFocused);
 }
 
 #[test]
 fn bad_requests_are_refused() {
     let seen = screen(Role::Button, "Send", false);
-    let refuse = |action: Action, seen: &Observation, scope: &AppScope| {
-        authorize(
-            action,
-            seen,
-            scope,
-            Mode::Act,
-            &mut Answer(Approval::Yes, 0),
-        )
-        .unwrap_err()
+    let refuse = |proposal: Proposal, seen: &Observation| {
+        policy(Mode::Act, Approval::Yes)
+            .0
+            .authorize(proposal, seen)
+            .unwrap_err()
     };
     let good = click(&seen);
-    let mut a = good.clone();
-    a.observation_id = ObservationId(6);
-    assert_eq!(refuse(a, &seen, &scope()), Reject::Stale);
-    let mut a = good.clone();
-    a.window.handle = 9;
-    assert_eq!(refuse(a, &seen, &scope()), Reject::WindowChanged);
-    let mut a = good.clone();
-    a.target.id = ElementId(2);
-    assert_eq!(refuse(a, &seen, &scope()), Reject::UnknownElement);
-    let mut a = good.clone();
-    a.target.name = "Cancel".into();
-    assert_eq!(refuse(a, &seen, &scope()), Reject::TargetMismatch);
-    let mut a = good.clone();
-    a.timeout = Duration::ZERO;
-    assert_eq!(refuse(a, &seen, &scope()), Reject::Malformed);
-    let mut a = good.clone();
-    a.kind = ActionKind::TypeText(String::new());
-    assert_eq!(refuse(a, &seen, &scope()), Reject::Malformed);
-    assert_eq!(
-        refuse(good, &seen, &AppScope::default()),
-        Reject::OutOfScope
-    );
+    let mut p = good.clone();
+    p.observation_id = ObservationId(6);
+    assert_eq!(refuse(p, &seen), Reject::Stale);
+    let mut p = good.clone();
+    p.window.handle = 9;
+    assert_eq!(refuse(p, &seen), Reject::WindowChanged);
+    let mut p = good.clone();
+    p.target.id = ElementId(2);
+    assert_eq!(refuse(p, &seen), Reject::UnknownElement);
+    let mut p = good.clone();
+    p.target.name = "Cancel".into();
+    assert_eq!(refuse(p, &seen), Reject::TargetMismatch);
+    let mut p = good.clone();
+    p.kind = ActionKind::TypeText(String::new());
+    assert_eq!(refuse(p, &seen), Reject::Malformed);
     let secret = screen(Role::TextField, "Password", true);
-    assert_eq!(
-        refuse(click(&secret), &secret, &scope()),
-        Reject::SecretField
-    );
+    assert_eq!(refuse(click(&secret), &secret), Reject::SecretField);
+}
+
+#[test]
+fn a_zero_timeout_or_an_empty_scope_refuses_everything() {
+    let seen = screen(Role::Button, "Send", false);
+    let yes = || Box::new(Answer(Approval::Yes, Rc::default()));
+    let mut no_time = Policy::new(Mode::Act, scope(), yes(), TaskId(1), Duration::ZERO);
+    let out = no_time.authorize(click(&seen), &seen);
+    assert_eq!(out.unwrap_err(), Reject::Malformed);
+    let none = AppScope::default();
+    let mut no_apps = Policy::new(Mode::Act, none, yes(), TaskId(1), TIMEOUT);
+    let out = no_apps.authorize(click(&seen), &seen);
+    assert_eq!(out.unwrap_err(), Reject::OutOfScope);
 }

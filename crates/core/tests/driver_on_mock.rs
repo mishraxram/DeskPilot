@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Yes, action, click_send, mock, scope};
+use common::{action, approve, click_send, mock, policy, scope};
 use contract::*;
 use driver_mock::MockDriver;
 use policy::*;
@@ -11,10 +11,7 @@ use policy::*;
 fn a_refused_action_id_is_spent() {
     let mut driver = mock();
     let seen = driver.observe(&scope()).unwrap();
-    let out = authorize(click_send(&seen), &seen, &scope(), Mode::Act, &mut Yes).unwrap();
-    let Outcome::Run(approved) = out else {
-        panic!("{out:?}")
-    };
+    let approved = approve(&mut policy(Mode::Act), &seen, click_send(&seen));
     driver.elements[1].enabled = false;
     assert!(driver.act(&approved).is_err());
     driver.elements[1].enabled = true;
@@ -50,10 +47,7 @@ fn driver_refuses_a_key_press_after_focus_moves() {
         tab,
         Expectation::Present(Role::Button, "x".into()),
     );
-    let out = authorize(press, &seen, &scope(), Mode::Act, &mut Yes).unwrap();
-    let Outcome::Run(approved) = out else {
-        panic!("{out:?}")
-    };
+    let approved = approve(&mut policy(Mode::Act), &seen, press);
     driver.elements[0].focused = false;
     assert!(matches!(
         driver.act(&approved),
@@ -65,10 +59,7 @@ fn driver_refuses_a_key_press_after_focus_moves() {
 fn act_after(change: impl FnOnce(&mut MockDriver)) -> Reject {
     let mut driver = mock();
     let seen = driver.observe(&scope()).unwrap();
-    let out = authorize(click_send(&seen), &seen, &scope(), Mode::Act, &mut Yes).unwrap();
-    let Outcome::Run(approved) = out else {
-        panic!("{out:?}")
-    };
+    let approved = approve(&mut policy(Mode::Act), &seen, click_send(&seen));
     change(&mut driver);
     match driver.act(&approved) {
         Err(DriverError::Rejected(why)) => {
@@ -111,10 +102,7 @@ fn driver_refuses_a_changed_screen() {
 fn driver_refuses_a_duplicate_action() {
     let mut driver = mock();
     let seen = driver.observe(&scope()).unwrap();
-    let out = authorize(click_send(&seen), &seen, &scope(), Mode::Act, &mut Yes).unwrap();
-    let Outcome::Run(approved) = out else {
-        panic!("{out:?}")
-    };
+    let approved = approve(&mut policy(Mode::Act), &seen, click_send(&seen));
     driver.act(&approved).unwrap();
     assert!(matches!(
         driver.act(&approved),
@@ -130,4 +118,19 @@ fn driver_will_not_read_an_app_outside_the_scope() {
         result,
         Err(DriverError::Rejected(Reject::OutOfScope))
     ));
+}
+
+/// The policy rates risk from the observation it is given, so the driver must
+/// compare the target with its own.
+#[test]
+fn driver_refuses_an_approval_made_from_a_forged_observation() {
+    let mut driver = mock();
+    let mut seen = driver.observe(&scope()).unwrap();
+    seen.elements[1].role = Role::Tab; // really the "Send" button
+    let approved = approve(&mut policy(Mode::Act), &seen, click_send(&seen));
+    let result = driver.act(&approved);
+    assert!(
+        matches!(result, Err(DriverError::Rejected(Reject::TargetMismatch))),
+        "{result:?}"
+    );
 }

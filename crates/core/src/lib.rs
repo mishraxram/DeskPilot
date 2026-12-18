@@ -1,7 +1,7 @@
 //! The smallest agent loop: observe, check, act, verify. Never retries.
 
-use contract::{Action, AppScope, Expectation, Observation, Reject};
-use policy::{Approver, Driver, DriverError, Mode, Outcome, authorize};
+use contract::{Action, Expectation, Observation, Reject};
+use policy::{Driver, DriverError, Outcome, Policy, Proposal};
 use thiserror::Error;
 
 /// Why a step failed.
@@ -33,18 +33,18 @@ pub enum StepResult {
 /// Run one step. `propose` stands in for the planner.
 pub fn step(
     driver: &mut dyn Driver,
-    scope: &AppScope,
-    mode: Mode,
-    approver: &mut dyn Approver,
-    propose: impl FnOnce(&Observation) -> Action,
+    policy: &mut Policy,
+    propose: impl FnOnce(&Observation) -> Proposal,
 ) -> Result<StepResult, StepError> {
-    let seen = driver.observe(scope)?;
-    let approved = match authorize(propose(&seen), &seen, scope, mode, approver)? {
+    let seen = driver.observe(policy.scope())?;
+    let approved = match policy.authorize(propose(&seen), &seen)? {
         Outcome::Run(approved) => approved,
         other => return Ok(StepResult::NotRun(Box::new(other))),
     };
     driver.act(&approved)?;
-    let after = driver.observe(scope).map_err(StepError::AfterAction)?;
+    let after = driver
+        .observe(policy.scope())
+        .map_err(StepError::AfterAction)?;
     let action = approved.action();
     // A result that was already there proves nothing about this action.
     // A cut list may have hidden the result, except for the target's own value.

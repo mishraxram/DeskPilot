@@ -70,7 +70,7 @@ pub enum Outcome {
 }
 
 /// Check the action, set its risk and apply the mode.
-pub fn authorize(
+pub(crate) fn authorize(
     mut action: Action,
     seen: &Observation,
     scope: &AppScope,
