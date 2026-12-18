@@ -2,13 +2,13 @@
 
 Status: 2026-12-18. **Tested on Kali X11 in the test VM: `observe` (Mousepad, Thunar) and `act` click and type (Mousepad only, one run, see `benchmarks.md`), the refusal of a window owned by the driver's own process (one run), and MCP to daemon with a human terminal approval (`type_text` only, one run). Windows has only the mock driver.**
 
-Cells are `detected / tested`. "Detected" = what `deskpilot doctor` is planned to report (not built).
+Cells are `detected / tested`. "Detected" = what `deskpilot doctor` reports. It reports the session, X server and XTEST, AT-SPI, notifications and the daemon socket; rows it does not probe are not "detected" by it.
 "Tested" = passed on a real desktop. CI and Xvfb runs do not count. `no` = not tested.
 `plan` = planned (not all in v0.1; phases are in `ROADMAP.md`). `later` = after v1. `unsup` = doctor must report it as unsupported.
 
 | Feature | Windows 10 | Windows 11 | Kali X11 | Ubuntu X11 | Wayland |
 |---|---|---|---|---|---|
-| Session and OS detection (doctor) | plan / no | plan / no | plan / no | plan / no | plan / no |
+| Session and OS detection (doctor) | plan / no | plan / no | yes / no | yes / no | yes / no |
 | observe (accessibility tree) | plan / no | plan / no | plan / yes | plan / no | unsup / no |
 | click_element | plan / no | plan / no | plan / yes | plan / no | unsup / no |
 | type_text, press_key | plan / no | plan / no | plan / type yes, key no | plan / no | unsup / no |

@@ -45,6 +45,27 @@ fn send(bus: &Connection, replaces: u32, body: &str, done: bool) -> zbus::Result
     reply.body().deserialize()
 }
 
+/// Whether a notification service is running, or D-Bus can start one. Shows nothing.
+pub(crate) fn available() -> zbus::Result<bool> {
+    let bus = connect()?;
+    let ask = |method, args: &[&str]| {
+        const DBUS: &str = "org.freedesktop.DBus";
+        let path = "/org/freedesktop/DBus";
+        match args {
+            [name] => bus.call_method(Some(DBUS), path, Some(DBUS), method, name),
+            _ => bus.call_method(Some(DBUS), path, Some(DBUS), method, &()),
+        }
+    };
+    if ask("NameHasOwner", &[SERVICE])?
+        .body()
+        .deserialize::<bool>()?
+    {
+        return Ok(true);
+    }
+    let startable: Vec<String> = ask("ListActivatableNames", &[])?.body().deserialize()?;
+    Ok(startable.iter().any(|name| name == SERVICE))
+}
+
 /// One popup, updated in place for each step.
 pub fn desktop_notify() -> Notify {
     let mut bus = None;
