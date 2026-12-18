@@ -30,6 +30,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | `deskpilotd` and `deskpilot mcp` on Windows | They talk over a Unix socket. Windows needs a named pipe limited to the current user. Needed before Phase 1 closes. |
 | `act` on Windows | `driver-x11` has `act`; `driver-windows` is not written yet. Needed before Phase 1 closes. |
 | ACTING indicator on Windows | The banner is portable (`cli::Indicated`), but the desktop notification is D-Bus only, and there is no Windows driver or daemon to wrap. Needed before Phase 1 closes. |
+| Notification in screenshots | No crate takes screenshots yet. The vision fallback must mask or wait out the ACTING notification before any capture reaches a model. |
 | Esc-Esc and pause on user input on Windows | `driver-x11` has the input monitor (XInput2). `driver-windows` needs low-level hooks. Needed before Phase 1 closes. |
 | Pause may refuse a just-approved step | Seen once in 8 Kali VM trials, cause not proven (`benchmarks.md`): the monitor may count the approval's Enter after the input count is taken. Any grace window loosens the pause gate, so the owner decides. |
 | Pause that lasts | User input cancels only the action in flight. The next proposal still prompts in Review, and a navigation step still auto-runs in Act (the daemon offers only Dry Run and Review today). Needed before Act mode ships. |

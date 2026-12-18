@@ -191,7 +191,7 @@ timings are recorded. Commit: the one that adds this section.
 | Check | Result |
 |---|---|
 | `type_text` in Mousepad, approved with `yes` | 1 / 1 `verified` |
-| Terminal banner: `ACTING: type into TextField "" in "mousepad"`, then `ACTING ended` | pass |
+| Terminal banner: `ACTING: type into TextField "" in "mousepad"`, then `ACTING ended`, read from the daemon log file, not seen on a visible terminal | pass |
 | Desktop notification on screen during the step (screenshot and `dbus-monitor`) | pass |
 | The notification did not take focus (the step still verified) | pass |
 
