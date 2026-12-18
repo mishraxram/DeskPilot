@@ -153,7 +153,7 @@ pub enum Expectation {
 pub enum Verdict { Verified, Failed, Unknown }
 ```
 
-After each action the verifier observes again and checks the expectation. If the caller gives none, TypeText defaults to `ValueEquals` and Click to `TreeChanged`. `TreeChanged` is weak and is logged as weak. `Failed` and `Unknown` are never retried blindly.
+After each action the verifier observes again and checks the expectation. A failed or impossible check reads the screen again for up to 2 s (the app may still be updating); the action is never repeated and Esc Esc ends the wait. If the caller gives none, TypeText defaults to `ValueEquals` and Click to `TreeChanged`. `TreeChanged` is weak and is logged as weak. `Failed` and `Unknown` are never retried blindly.
 
 ## 9. MCP tools (Phase 1)
 
