@@ -43,7 +43,7 @@ fn connect(socket: &Path) -> io::Result<UnixStream> {
 
 /// Open the daemon's named pipe, waiting a few seconds while it serves someone else.
 #[cfg(windows)]
-fn connect(pipe: &Path) -> io::Result<File> {
+pub fn connect(pipe: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
     const ERROR_PIPE_BUSY: i32 = 231;
     // SECURITY_IDENTIFICATION: whoever owns the pipe cannot act as this user.

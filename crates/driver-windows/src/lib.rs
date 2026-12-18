@@ -27,6 +27,8 @@ mod pipe;
 #[cfg(windows)]
 mod pipe_io;
 #[cfg(windows)]
+mod probe;
+#[cfg(windows)]
 mod walk;
 #[cfg(windows)]
 mod window;
@@ -41,6 +43,8 @@ pub use overlay::acting_banner;
 pub use pipe::Pipe;
 #[cfg(windows)]
 pub use pipe_io::PipeClient;
+#[cfg(windows)]
+pub use probe::{probe_elevated, probe_uia};
 
 /// Wraps any operating system error.
 #[cfg(windows)]
