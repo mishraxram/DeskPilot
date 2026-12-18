@@ -33,7 +33,13 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Command::Mcp { socket } => {
             let socket = socket.map_or_else(cli::default_socket, Ok)?;
-            Ok(mcp::serve_stdio(socket)?)
+            // On Windows another user can take the pipe's name first. The Linux
+            // socket sits in $XDG_RUNTIME_DIR, which only this user can enter.
+            #[cfg(windows)]
+            let trust = driver_windows::check_server;
+            #[cfg(unix)]
+            let trust = |_: &std::os::unix::net::UnixStream| Ok(());
+            Ok(mcp::serve_stdio(socket, trust)?)
         }
         Command::Doctor { json } => {
             let report = cli::doctor::report(&cli::doctor::probe());

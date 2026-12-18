@@ -15,6 +15,8 @@ mod act;
 #[cfg(windows)]
 mod driver;
 #[cfg(windows)]
+mod identity;
+#[cfg(windows)]
 mod input;
 #[cfg(windows)]
 mod monitor;
@@ -31,6 +33,8 @@ mod window;
 
 #[cfg(windows)]
 pub use driver::WindowsDriver;
+#[cfg(windows)]
+pub use identity::check_server;
 #[cfg(windows)]
 pub use overlay::acting_banner;
 #[cfg(windows)]

@@ -5,16 +5,11 @@
 use std::io::{self, Read};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
-use windows::Win32::Foundation::{
-    CloseHandle, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree,
-};
+use windows::Win32::Foundation::{ERROR_NO_DATA, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
-use windows::Win32::Security::{
-    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
-    TokenUser,
-};
+use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::{
     FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX,
 };
@@ -22,9 +17,10 @@ use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, INFINITE, OpenProcessToken};
-use windows::core::{HSTRING, PWSTR};
+use windows::Win32::System::Threading::INFINITE;
+use windows::core::HSTRING;
 
+use crate::identity::user_sid;
 use crate::pipe_io::{PipeClient, overlapped};
 use crate::sddl;
 
@@ -134,40 +130,6 @@ impl Pipe {
             unsafe { DisconnectNamedPipe(handle)? };
         }
     }
-}
-
-/// The current user's SID as text (`S-1-5-...`).
-fn user_sid() -> io::Result<String> {
-    let mut token = HANDLE::default();
-    // SAFETY: GetCurrentProcess gives a pseudo handle that needs no closing, and
-    // `token` is a valid place to write.
-    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)? };
-    let sid = token_sid(token);
-    // SAFETY: the token was opened above and is closed once.
-    let _ = unsafe { CloseHandle(token) };
-    sid
-}
-
-fn token_sid(token: HANDLE) -> io::Result<String> {
-    let mut len = 0;
-    // SAFETY: with no buffer this call only writes the size needed into `len`.
-    // It reports that as an error, so the result is ignored.
-    let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut len) };
-    // u64 items, so the buffer is aligned for TOKEN_USER.
-    let mut buffer = vec![0u64; (len as usize).div_ceil(8)];
-    let start = buffer.as_mut_ptr().cast();
-    // SAFETY: the buffer has room for at least `len` bytes.
-    unsafe { GetTokenInformation(token, TokenUser, Some(start), len, &mut len)? };
-    // SAFETY: Windows filled the aligned buffer with a TOKEN_USER.
-    let user = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
-    let mut text = PWSTR::null();
-    // SAFETY: the SID pointer points into `buffer`, which is still alive.
-    unsafe { ConvertSidToStringSidW(user.User.Sid, &mut text)? };
-    // SAFETY: on success `text` is a NUL-terminated string.
-    let sid = unsafe { text.to_string() };
-    // SAFETY: Windows allocated `text` for us to free, once.
-    unsafe { LocalFree(Some(HLOCAL(text.0.cast()))) };
-    sid.map_err(io::Error::other)
 }
 
 #[cfg(test)]
