@@ -1,10 +1,10 @@
 //! The Driver trait on Windows.
 
 use contract::{AppScope, Observation, ObservationId, Reject};
-use policy::{ApprovedAction, Driver, DriverError};
+use policy::{ApprovedAction, Driver, DriverError, Safety};
 use uiautomation::UIAutomation;
 
-use crate::{os, walk, window};
+use crate::{monitor, os, walk, window};
 
 /// Hosts every store app, Settings among them, so its name says nothing
 /// about what is on screen.
@@ -18,9 +18,11 @@ pub struct WindowsDriver {
 }
 
 impl WindowsDriver {
-    /// Connects to UI Automation.
-    pub fn new() -> Result<Self, DriverError> {
+    /// Connects to UI Automation and starts watching real input. Esc twice
+    /// stops `safety` and calls `on_stop`; any other input pauses it.
+    pub fn new(safety: Safety, on_stop: impl Fn() + Send + 'static) -> Result<Self, DriverError> {
         window::use_real_pixels();
+        monitor::start(safety, on_stop)?;
         Ok(Self {
             ui: UIAutomation::new().map_err(os)?,
             observations: 0,

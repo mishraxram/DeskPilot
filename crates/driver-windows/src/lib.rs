@@ -7,6 +7,8 @@ mod map;
 #[cfg(windows)]
 mod driver;
 #[cfg(windows)]
+mod monitor;
+#[cfg(windows)]
 mod walk;
 #[cfg(windows)]
 mod window;
