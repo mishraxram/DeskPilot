@@ -1,11 +1,21 @@
-//! Windows driver: reads the active window over UI Automation. It cannot act yet.
+//! Windows driver: reads the active window over UI Automation, clicks and types
+//! through control patterns, and presses keys with `SendInput`.
 //! Its calls to Windows are built and tested only in the VM.
 
+#[cfg(any(windows, test))]
+mod keys;
 #[cfg(any(windows, test))]
 mod map;
 
 #[cfg(windows)]
+mod act;
+
+#[cfg(windows)]
 mod driver;
+#[cfg(windows)]
+mod input;
+#[cfg(windows)]
+mod monitor;
 #[cfg(windows)]
 mod walk;
 #[cfg(windows)]

@@ -1,29 +1,39 @@
 //! The Driver trait on Windows.
 
-use contract::{AppScope, Observation, ObservationId, Reject};
-use policy::{ApprovedAction, Driver, DriverError};
+use std::collections::HashSet;
+
+use contract::{ActionId, AppScope, Observation, ObservationId, Reject};
+use policy::{ApprovedAction, Driver, DriverError, Safety};
 use uiautomation::UIAutomation;
 
-use crate::{os, walk, window};
+use crate::{act, monitor, os, walk, window};
 
 /// Hosts every store app, Settings among them, so its name says nothing
 /// about what is on screen.
 // shortcut: refuses all store apps, read the hosted app's own process when one is needed.
-const APP_HOST: &str = "applicationframehost.exe";
+pub(crate) const APP_HOST: &str = "applicationframehost.exe";
 
-/// The driver for one Windows desktop session. It can only read so far.
+/// The driver for one Windows desktop session.
 pub struct WindowsDriver {
-    ui: UIAutomation,
+    pub(crate) ui: UIAutomation,
     observations: u64,
+    /// What the planner last saw; every action is checked against it.
+    pub(crate) last: Option<Observation>,
+    /// Action ids already used, so none can run twice.
+    pub(crate) spent: HashSet<ActionId>,
 }
 
 impl WindowsDriver {
-    /// Connects to UI Automation.
-    pub fn new() -> Result<Self, DriverError> {
+    /// Connects to UI Automation and starts watching real input. Esc twice
+    /// stops `safety` and calls `on_stop`; any other input pauses it.
+    pub fn new(safety: Safety, on_stop: impl Fn() + Send + 'static) -> Result<Self, DriverError> {
         window::use_real_pixels();
+        monitor::start(safety, on_stop)?;
         Ok(Self {
             ui: UIAutomation::new().map_err(os)?,
             observations: 0,
+            last: None,
+            spent: HashSet::new(),
         })
     }
 }
@@ -36,23 +46,23 @@ impl Driver for WindowsDriver {
         {
             return Err(Reject::OutOfScope.into());
         }
-        let (elements, truncated) = walk::read(&self.ui, root)?;
+        let tree = walk::read(&self.ui, root)?;
         // The tree read takes time; a focus switch during it makes the result wrong.
         if window::foreground_handle()? != window.handle {
             return Err(Reject::WindowChanged.into());
         }
         self.observations += 1;
-        Ok(Observation {
+        let seen = Observation {
             id: ObservationId(self.observations),
             window,
-            elements,
-            truncated,
-        })
+            elements: tree.elements,
+            truncated: tree.truncated,
+        };
+        self.last = Some(seen.clone());
+        Ok(seen)
     }
 
-    fn act(&mut self, _action: &ApprovedAction) -> Result<(), DriverError> {
-        Err(DriverError::Os(
-            "acting is not built yet on Windows".to_owned(),
-        ))
+    fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
+        act::perform(self, approved)
     }
 }

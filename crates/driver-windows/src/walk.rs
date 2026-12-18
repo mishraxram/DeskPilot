@@ -18,18 +18,26 @@ struct Pending {
     path: Vec<PathStep>,
 }
 
-/// Elements of the window in screen order, and whether anything was left out.
+/// What one walk of the window found.
+pub(crate) struct Tree {
+    /// Elements in screen order; an element's id is its position here.
+    pub elements: Vec<Element>,
+    /// The live control behind each element, in the same order.
+    pub nodes: Vec<UIElement>,
+    /// Whether anything was left out.
+    pub truncated: bool,
+}
+
+/// Reads the window's controls.
 // shortcut: one COM call per property, add a UIA cache request if p95 is too slow.
-pub(crate) fn read(
-    ui: &UIAutomation,
-    root: UIElement,
-) -> Result<(Vec<Element>, bool), DriverError> {
+pub(crate) fn read(ui: &UIAutomation, root: UIElement) -> Result<Tree, DriverError> {
     let walker = ui.get_control_view_walker().map_err(os)?;
     let mut stack = vec![Pending {
         node: root,
         path: Vec::new(),
     }];
     let mut elements = Vec::new();
+    let mut nodes = Vec::new();
     let mut truncated = false;
     let mut visited = 0;
     while let Some(Pending { node, mut path }) = stack.pop() {
@@ -41,7 +49,10 @@ pub(crate) fn read(
         let mut secret = false;
         match visit(&node, elements.len(), &mut path) {
             Ok((element, is_secret)) => {
-                elements.extend(element);
+                if let Some(element) = element {
+                    elements.push(element);
+                    nodes.push(node.clone());
+                }
                 secret = is_secret;
             }
             // Controls can vanish while they are read.
@@ -68,7 +79,11 @@ pub(crate) fn read(
             stack.push(Pending { node: child, path });
         }
     }
-    Ok((elements, truncated))
+    Ok(Tree {
+        elements,
+        nodes,
+        truncated,
+    })
 }
 
 /// Children with their positions, and whether the list is complete.
@@ -97,7 +112,7 @@ fn type_name(node: &UIElement) -> &'static str {
 }
 
 /// The value of a control, when it has one that can be written.
-fn editable_value(node: &UIElement) -> Option<UIValuePattern> {
+pub(crate) fn editable_value(node: &UIElement) -> Option<UIValuePattern> {
     let value = node.get_pattern::<UIValuePattern>().ok()?;
     matches!(value.is_readonly(), Ok(false)).then_some(value)
 }

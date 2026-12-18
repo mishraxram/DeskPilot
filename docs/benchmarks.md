@@ -214,3 +214,28 @@ unlabelled card number and the OTP field had no value. The first run leaked the 
 the value check (Luhn) was added and the run repeated. `cmd.exe` as target, or in front of the target,
 was refused with `OutOfScope`. Not checked: other scaling levels. Notepad's status bar text was not in
 the result, cause not investigated.
+
+## 2026-12-18: driver-windows act, Windows 11 VM
+
+Same VM image as above (`-snapshot`), no network, no model. Release `examples/win_act` against a local HTA page.
+Approvals were piped `yes` by the test harness, so this run proves no human gate.
+
+| Case | Result |
+|---|---|
+| Click a button, then send the same action again | page changed; second send refused `Duplicate` |
+| Type `hello भेजें` into a field | same text read back |
+| Press Tab | `Ok` |
+| Type into a password field | not run: `SecretField` |
+| New `observe` between approval and act | refused `Stale` |
+| Mouse moved after approval | refused `UserInput` |
+| Esc twice after approval | refused `Stopped` |
+
+`act` time, n=10 per action, first and second run of one VM boot:
+
+| Action | p50 | p95 |
+|---|---|---|
+| click | 41.46 ms, 44.87 ms | 57.72 ms, 53.10 ms |
+| type 10 characters | 57.93 ms, 65.31 ms | 75.39 ms, 76.97 ms |
+
+In the first run the mouse and Esc input was sent too late, so cases 7 and 8 returned `Ok`; the second run is the one in the table.
+Not checked: `WindowChanged`, held-key release after Esc Esc, keys other than Tab, apps other than the HTA page.

@@ -5,7 +5,7 @@
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use contract::AppScope;
     use driver_windows::WindowsDriver;
-    use policy::Driver;
+    use policy::{Driver, Safety};
     use std::time::{Duration, Instant};
 
     let mut args = std::env::args().skip(1);
@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runs: usize = args.next().map_or(Ok(1), |s| s.parse())?;
     // Time to bring the app to the front.
     std::thread::sleep(Duration::from_secs(wait));
-    let mut driver = WindowsDriver::new()?;
+    let mut driver = WindowsDriver::new(Safety::default(), || {})?;
     let scope = AppScope { apps: vec![app] };
     let mut times = Vec::new();
     let mut last = None;

@@ -28,10 +28,9 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Store apps on Windows | `driver-windows` refuses every `applicationframehost.exe` window, because it cannot yet tell which app is inside. |
 | Unlabelled OTP or PIN | Neither driver detects one by value; only card numbers are caught that way. Password and secret-named fields are redacted. |
 | `deskpilotd` and `deskpilot mcp` on Windows | They talk over a Unix socket. Windows needs a named pipe limited to the current user. Needed before Phase 1 closes. |
-| `act` on Windows | `driver-x11` has `act`; `driver-windows` returns an error. Needed before Phase 1 closes. |
-| ACTING indicator on Windows | The banner is portable (`cli::Indicated`), but the desktop notification is D-Bus only, and there is no Windows `act` or daemon to wrap. Needed before Phase 1 closes. |
+| `act` on Windows | The driver acts (VM tested); nothing in the CLI or daemon calls it yet. Do not wire it in before Windows has a visible indicator. Limits: Windows may refuse `SetForegroundWindow` from a background process (the action is then refused); a click that opens its own modal dialog may not return. |
+| ACTING indicator on Windows | The banner is portable (`cli::Indicated`), but the desktop notification is D-Bus only, and there is no Windows daemon to wrap. Needed before Phase 1 closes. |
 | Notification in screenshots | No crate takes screenshots yet. The vision fallback must mask or wait out the ACTING notification before any capture reaches a model. |
-| Esc-Esc and pause on user input on Windows | `driver-x11` has the input monitor (XInput2). `driver-windows` needs low-level hooks. Needed before Phase 1 closes. |
 | Pause may refuse a just-approved step | Seen once in 8 Kali VM trials, cause not proven (`benchmarks.md`): the monitor may count the approval's Enter after the input count is taken. Any grace window loosens the pause gate, so the owner decides. |
 | Pause that lasts | User input cancels only the action in flight. The next proposal still prompts in Review, and a navigation step still auto-runs in Act (the daemon offers only Dry Run and Review today). Needed before Act mode ships. |
 | Audit tells Esc Esc from "no" | A prompt ended by Esc Esc is logged as decision "No". Needs its own decision value before Phase 1 closes. |
@@ -39,8 +38,8 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Click without an AT-SPI action on X11 | No pointer click fallback: the click fails. Text fields only get focus. |
 | `TypeText` on X11 | Replaces the whole field through AT-SPI `EditableText`; no insert at cursor. |
 | Files in Thunar icon view | Not exposed over AT-SPI (`benchmarks.md`). Use list view or the file system. |
-| `deskpilot doctor` on Windows | It only reports that the Windows driver can read but not act (a blocker) and that UAC prompts are not controlled. Real checks are not written yet. |
-| Windows release binaries | `release.yml` builds Linux only: the Windows driver cannot act and there is no Windows daemon, so a Windows binary would do nothing useful. Add the Windows job with `act`. |
+| `deskpilot doctor` on Windows | It only reports that there is no Windows daemon or indicator (a blocker) and that UAC prompts are not controlled. Real checks are not written yet. |
+| Windows release binaries | `release.yml` builds Linux only: there is no Windows daemon, so a Windows binary would do nothing useful. Add the Windows job with the daemon. |
 | Wayland | Input and screen access go through portals; a separate driver after v1. No XWayland workaround. |
 | Overlay on Kali | Transparency probably needs the Xfce compositor. Untested; fallback is a small borderless window. |
 | Global hotkey on Linux | The chosen crate supports X11 only. |

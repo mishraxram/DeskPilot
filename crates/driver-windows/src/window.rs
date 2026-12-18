@@ -1,7 +1,7 @@
 //! The foreground window and the program that owns it.
 #![allow(unsafe_code)]
 
-use contract::WindowId;
+use contract::{Reject, WindowId};
 use policy::DriverError;
 use uiautomation::types::Handle;
 use uiautomation::{UIAutomation, UIElement};
@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 use windows::core::PWSTR;
 
 use crate::os;
@@ -32,6 +32,22 @@ fn foreground() -> Result<HWND, DriverError> {
         return Err(DriverError::Os("no window is active".to_owned()));
     }
     Ok(hwnd)
+}
+
+/// Brings the window to the front; refuses if Windows will not.
+pub(crate) fn activate(handle: u64) -> Result<(), DriverError> {
+    let target = HWND(handle as usize as *mut core::ffi::c_void);
+    for _ in 0..50 {
+        if foreground_handle().is_ok_and(|now| now == handle) {
+            return Ok(());
+        }
+        // shortcut: Windows may refuse this when another program is in front;
+        // no thread-attach or fake Alt tricks, the action is refused instead.
+        // SAFETY: an HWND that no longer names a window only makes this fail.
+        let _ = unsafe { SetForegroundWindow(target) };
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    Err(Reject::WindowChanged.into())
 }
 
 /// Handle of the foreground window, as stored in `WindowId`.
