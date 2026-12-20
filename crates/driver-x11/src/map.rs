@@ -41,12 +41,19 @@ pub(crate) fn keep(role: Role, name: &str) -> bool {
     !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
 }
 
-/// The words worth reading under a node: none at all when the node is secret.
-pub(crate) fn inside(secret: bool, texts: Vec<&str>) -> Vec<&str> {
+/// What may be read under a node: nothing at all when the node is secret.
+pub(crate) fn inside<T>(secret: bool, children: Vec<T>) -> Vec<T> {
     match secret {
         true => Vec::new(),
-        false => texts,
+        false => children,
     }
+}
+
+/// True when nothing under the node may be read: a password field, or a node named
+/// like a secret. A window or page title names no field, so `titled` nodes stay open.
+pub(crate) fn hides(role: AtRole, titled: bool, name: &str) -> bool {
+    let titled = titled || matches!(role, AtRole::DocumentWeb | AtRole::DocumentFrame);
+    role == AtRole::PasswordText || (!titled && is_secret(role, name))
 }
 
 /// The screen box, or None when AT-SPI reports no real size or place.
@@ -76,6 +83,15 @@ mod tests {
 
     fn showing() -> StateSet {
         StateSet::new(State::Showing)
+    }
+
+    #[test]
+    fn a_secret_group_hides_what_is_inside() {
+        assert!(hides(AtRole::Panel, false, "Password"));
+        assert!(hides(AtRole::PasswordText, false, ""));
+        assert!(!hides(AtRole::Panel, false, "Search"));
+        assert!(!hides(AtRole::Frame, true, "Reset your password"));
+        assert!(!hides(AtRole::DocumentWeb, false, "Reset your password"));
     }
 
     #[test]

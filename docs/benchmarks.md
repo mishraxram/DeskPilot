@@ -387,3 +387,20 @@ First run listed only the three labels; the `<h1>` was dropped because Firefox r
 AT-SPI `Heading`, which the role map did not have. After adding `Heading`, `Caption`, `Comment`,
 `Notification` and `InfoBar` it is listed as a `Text` run. Not run in the VM: the `[redacted]`
 path (unit tests only), Windows `observe` with page text (CI compiles it; no VM run).
+
+## 2026-12-19: secret subtrees in `observe`, Kali X11 VM
+
+`examples/observe firefox-esr` (release, Linux), one run each, no model. Page with
+fake markers inside a group named "Password", a group named "API key" and a
+`<label>Password <input type=password></label>`.
+
+| | before (657080f) | after |
+|---|---|---|
+| elements | 34 | 30 |
+| marker button and two page texts inside the named groups | listed | not listed |
+| password field inside the wrapping label | listed, no value | not listed |
+| visible heading and paragraph outside the groups | listed | listed |
+
+Windows: compiles for windows-gnu; not run in a VM.
+
+Same VM, page titled "Reset your password", one run each: before 36 elements, after 31. After the fix the tab, the visible text and the text after the group are still listed, and no marker is.

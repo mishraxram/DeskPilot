@@ -122,9 +122,17 @@ async fn visit(
 ) -> Result<(Option<Element>, Vec<ObjectRefOwned>), AtspiError> {
     let node = object.as_accessible_proxy(bus).await?;
     // Independent questions go out together: each one is a D-Bus round trip.
-    let (children, (at_role, states)) =
-        zip(node.get_children(), zip(node.get_role(), node.get_state())).await;
+    let ((children, name), (at_role, states)) = zip(
+        zip(node.get_children(), node.name()),
+        zip(node.get_role(), node.get_state()),
+    )
+    .await;
     let (children, at_role, states) = (children?, at_role?, states?);
+    // Some apps pad names with spaces to align shortcuts.
+    let mut name = name?.trim().to_owned();
+    // Cut before the early returns: a node that is not listed still hides what it holds.
+    let hidden = map::hides(at_role, index.is_none(), &name);
+    let children = map::inside(hidden, children);
     if let Some(index) = index {
         path.push(PathStep {
             role: at_role.name().to_owned(),
@@ -135,8 +143,6 @@ async fn visit(
     let Some(role) = map::role(at_role, states) else {
         return Ok((None, children));
     };
-    // Some apps pad names with spaces to align shortcuts.
-    let mut name = node.name().await?.trim().to_owned();
     // A page text run keeps its words in the Text interface, not always in its name.
     // shortcut: one more D-Bus call per text run; read it in the same pass if p95 hurts.
     if role == Role::Text {
@@ -153,9 +159,10 @@ async fn visit(
         step.name.clone_from(&name);
     }
     let secret = map::is_secret(at_role, &name);
-    // A secret text run is never listed; a secret field still is, so the plan can refuse it.
-    if role == Role::Text && map::inside(secret, vec![name.as_str()]).is_empty() {
-        return Ok((None, children));
+    // A secret text run is never listed. A secret field still is, so the plan can refuse
+    // it, unless it sits inside a node that hides what it holds.
+    if role == Role::Text && secret {
+        return Ok((None, Vec::new()));
     }
     // A secret field's text is never even asked for.
     let wants_value = role == contract::Role::TextField && !secret && at_role != AtRole::SpinButton;
@@ -182,7 +189,7 @@ async fn visit(
         enabled: states.contains(State::Enabled) && states.contains(State::Sensitive),
         focused: states.contains(State::Focused),
     };
-    Ok((Some(element), children))
+    Ok((Some(element), map::inside(secret, children)))
 }
 
 /// Screen position and size as AT-SPI reports them.
