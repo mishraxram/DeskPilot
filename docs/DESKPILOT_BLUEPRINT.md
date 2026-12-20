@@ -1,6 +1,6 @@
 # Blueprint: your own computer-use agent (Skydive alternative)
 
-Dec 17, 2026 · @Sagar
+Dec 17, 2026 · Rameshvar Mishra
 
 ## TL;DR and the honest verdict
 
