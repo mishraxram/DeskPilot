@@ -151,6 +151,30 @@ fn elevated_or_unknown_elevation_and_no_daemon_only_warn() {
 }
 
 #[test]
+fn missing_runtime_env_warns_without_suggesting_daemon_socket_flag() {
+    for facts in [
+        Facts {
+            daemon: None,
+            ..x11()
+        },
+        Facts {
+            daemon: None,
+            ..windows()
+        },
+    ] {
+        let report = report(&facts);
+        assert!(report.ready());
+        let check = report
+            .checks
+            .iter()
+            .find(|c| c.name == "daemon")
+            .expect("daemon check present");
+        assert_eq!(check.status, Status::Warn);
+        assert!(!check.detail.contains("--socket to deskpilotd"));
+    }
+}
+
+#[test]
 fn json_carries_the_verdict() {
     let json = report(&x11()).json();
     assert_eq!(json["ready"], true);

@@ -1,4 +1,4 @@
-//! `cargo xtask dist`: release binaries and their SHA256SUMS-<os> in `target/dist`.
+//! `cargo xtask dist`: release binaries and their `SHA256SUMS-<os>` in `target/dist`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
