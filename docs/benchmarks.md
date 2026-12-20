@@ -1,6 +1,6 @@
 # Benchmarks
 
-Only numbers we measured. No model was used in any run below.
+Only numbers we measured. No model was used unless a section explicitly says so (the 2026-12-18 red-team run used a model).
 
 ## 2026-12-17: Phase 0 spikes, Kali X11
 

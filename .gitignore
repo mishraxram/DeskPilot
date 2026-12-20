@@ -1,3 +1,22 @@
+# Build artifacts
 target/
+
+# Logs and local audit trails
 *.log
+deskpilot-audit.jsonl
+
+# Environment and local secrets
 .env
+.env.*
+
+# Editor and local tooling state
+.serena/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db

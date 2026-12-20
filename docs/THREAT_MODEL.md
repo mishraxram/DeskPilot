@@ -1,6 +1,6 @@
 # DeskPilot threat model
 
-Status: 2026-12-17. Only the Phase 0 mock-driver code exists. **No mitigation below is complete, and none is tested against a real desktop.** Parts of the action-contract and approval checks exist in `crates/contract` and `crates/policy`.
+Status: updated 2026-12-20 (rows below were drafted 2026-12-17 and have not all been re-audited). Parts of the contract, policy, X11/Windows drivers, daemon, MCP server, audit log, and `doctor` now exist and have targeted VM checks recorded in `docs/benchmarks.md`, but **no mitigation below should be treated as complete**.
 The design is in `docs/ARCHITECTURE.md`. "Enforced by" names the code that is planned to do the work.
 
 ## Assets

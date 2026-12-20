@@ -214,7 +214,7 @@ fn linux(facts: &Facts, report: &mut Report) {
         None => report.add(
             "daemon",
             Status::Warn,
-            "XDG_RUNTIME_DIR is not set; pass --socket to deskpilotd and deskpilot mcp",
+            "XDG_RUNTIME_DIR is not set; set it before starting deskpilotd (or pass --socket to deskpilot mcp)",
         ),
     }
     report.add(
@@ -261,7 +261,7 @@ fn windows(facts: &Facts, report: &mut Report) {
         None => report.add(
             "daemon",
             Status::Warn,
-            "USERNAME is not set; pass --socket to deskpilotd and deskpilot mcp",
+            "USERNAME is not set; set it before starting deskpilotd (or pass --socket to deskpilot mcp)",
         ),
     }
     report.add(
