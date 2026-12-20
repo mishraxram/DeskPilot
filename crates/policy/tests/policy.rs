@@ -178,12 +178,50 @@ fn default_mode_and_guide_never_approve() {
 
 #[test]
 fn review_asks_for_navigation_and_act_does_not() {
-    let seen = screen(Role::Tab, "Sent", false);
-    for (mode, questions) in [(Mode::Act, 0), (Mode::Review, 1)] {
-        let (mut policy, asked) = policy(mode, Approval::Yes);
-        policy.authorize(click(&seen), &seen).unwrap();
-        assert_eq!(asked.get(), questions, "{mode:?}");
+    for (role, name) in [(Role::Tab, "Sent"), (Role::Menu, "File")] {
+        let seen = screen(role, name, false);
+        for (mode, questions) in [(Mode::Act, 0), (Mode::Review, 1)] {
+            let (mut policy, asked) = policy(mode, Approval::Yes);
+            let out = policy.authorize(click(&seen), &seen).unwrap();
+            let Outcome::Run(approved) = out else {
+                panic!("{out:?}")
+            };
+            assert_eq!(approved.action().risk, RiskClass::Navigation, "{role:?}");
+            assert_eq!(asked.get(), questions, "{role:?} {mode:?}");
+        }
     }
+}
+
+#[test]
+fn menu_items_always_ask_and_menu_swap_is_rejected() {
+    for name in ["File", "Send", "Senden", "भेजें"] {
+        let seen = screen(Role::MenuItem, name, false);
+        for mode in [Mode::Act, Mode::Review] {
+            let (mut policy, asked) = policy(mode, Approval::Yes);
+            let out = policy.authorize(click(&seen), &seen).unwrap();
+            let Outcome::Run(approved) = out else {
+                panic!("{out:?}")
+            };
+            assert_eq!(approved.action().risk, RiskClass::External, "{name}");
+            assert_eq!(asked.get(), 1, "{name} {mode:?}");
+        }
+    }
+    assert_eq!(
+        classify(&ActionKind::TypeText("hi".into()), Role::Menu),
+        RiskClass::External
+    );
+    assert_eq!(
+        classify(&press(Key::Enter, false, false), Role::Menu),
+        RiskClass::External
+    );
+    let seen = screen(Role::MenuItem, "Delete", false);
+    let mut forged = click(&seen);
+    forged.target.role = Role::Menu;
+    let err = policy(Mode::Act, Approval::Yes)
+        .0
+        .authorize(forged, &seen)
+        .unwrap_err();
+    assert_eq!(err, Reject::TargetMismatch);
 }
 
 #[test]

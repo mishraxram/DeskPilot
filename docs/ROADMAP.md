@@ -45,6 +45,7 @@ Payments and purchases, unattended send or delete, always-on microphone, hidden 
 | Global hotkey on Linux | The chosen crate supports X11 only. |
 | Qt and Electron apps | Need `QT_ACCESSIBILITY=1` or `--force-renderer-accessibility` to expose elements. |
 | Windows UAC prompts | The secure desktop is not controlled. `doctor` says so. |
+| Menu-bar openers on Windows | On X11, `AtRole::Menu` maps to `Role::Menu` (`Navigation`). On Windows, UIA reports `MenuItem` (50011) for both submenu openers and leaf commands, so `driver-windows` keeps it as `Role::MenuItem` (`External`, fail-closed) until `UIExpandCollapsePattern`-only gating is added and VM-tested. |
 
 ## Challenges to the current plan
 

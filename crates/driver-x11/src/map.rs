@@ -24,9 +24,8 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
         | AtRole::Notification
         | AtRole::InfoBar => Role::Text,
         AtRole::Link => Role::Link,
-        AtRole::Menu | AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => {
-            Role::MenuItem
-        }
+        AtRole::Menu => Role::Menu,
+        AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => Role::MenuItem,
         AtRole::TreeItem => Role::TreeItem,
         AtRole::PageTab => Role::Tab,
         AtRole::CheckBox | AtRole::RadioButton => Role::CheckBox,
@@ -38,7 +37,11 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
 
 /// False for an entry that has no name to pick it by: an empty cell, menu slot or text run.
 pub(crate) fn keep(role: Role, name: &str) -> bool {
-    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
+    !(name.is_empty()
+        && matches!(
+            role,
+            Role::Unknown | Role::Menu | Role::MenuItem | Role::Text
+        ))
 }
 
 /// What may be read under a node: nothing at all when the node is secret.
@@ -137,13 +140,21 @@ mod tests {
     }
 
     #[test]
-    fn menu_bar_entries_are_menu_items() {
-        assert_eq!(role(AtRole::Menu, showing()), Some(Role::MenuItem));
+    fn menus_and_menu_items_are_distinct() {
+        assert_eq!(role(AtRole::Menu, showing()), Some(Role::Menu));
+        for kind in [
+            AtRole::MenuItem,
+            AtRole::CheckMenuItem,
+            AtRole::RadioMenuItem,
+        ] {
+            assert_eq!(role(kind, showing()), Some(Role::MenuItem), "{kind:?}");
+        }
     }
 
     #[test]
     fn unnamed_rows_and_menu_items_are_noise() {
         assert!(!keep(Role::Unknown, ""));
+        assert!(!keep(Role::Menu, ""));
         assert!(!keep(Role::MenuItem, ""));
         assert!(keep(Role::Unknown, "Desktop"));
         assert!(keep(Role::TextField, ""));

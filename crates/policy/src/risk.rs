@@ -10,7 +10,7 @@ pub fn classify(kind: &ActionKind, role: Role) -> RiskClass {
     }
     match kind {
         ActionKind::Click => match role {
-            Role::Tab => RiskClass::Navigation,
+            Role::Tab | Role::Menu => RiskClass::Navigation,
             Role::CheckBox => RiskClass::ReversibleEdit,
             _ => RiskClass::External,
         },
