@@ -212,6 +212,29 @@ fn press_key_needs_a_focused_element() {
     assert_eq!(status(reply).0, "refused");
 }
 
+#[test]
+fn expect_can_match_page_text() {
+    let window = WindowId {
+        app: "mousepad".into(),
+        pid: 1,
+        handle: 2,
+        title: "Form".into(),
+    };
+    let mut driver = MockDriver::new(window, vec![element(0, Role::Button, "Submit")]);
+    driver.on_click = vec![element(1, Role::Text, "Saved")];
+    let mut d = daemon(Mode::Review, driver, Approval::Yes);
+    let observation_id = observe(&mut d);
+    let reply = d.handle(Request::ClickElement {
+        observation_id,
+        element_id: 0,
+        expect: Expect::Present {
+            role: "Text".into(),
+            name: "Saved".into(),
+        },
+    });
+    assert_eq!(status(reply).0, "verified");
+}
+
 /// An action as the policy would hand it to the approver.
 fn action(timeout: Duration) -> Action {
     Action {

@@ -130,7 +130,15 @@ pub(crate) fn editable_value(node: &UIElement) -> Option<UIValuePattern> {
     matches!(value.is_readonly(), Ok(false)).then_some(value)
 }
 
-/// One node: its element if it is worth showing, and whether it is secret.
+/// True when a Document might be editable, failing closed if `is_readonly` errors.
+fn may_edit_document(node: &UIElement) -> bool {
+    match node.get_pattern::<UIValuePattern>() {
+        Ok(value) => !matches!(value.is_readonly(), Ok(true)),
+        Err(_) => false,
+    }
+}
+
+/// One node: its element if it is worth showing, and whether its children are hidden.
 fn visit(
     node: &UIElement,
     id: usize,
@@ -139,20 +147,28 @@ fn visit(
     let kind = type_id(node)?;
     let name = node.get_name()?.trim().to_owned();
     // A failed question counts as "yes, it is a password".
-    let secret = map::is_secret(node.is_password().unwrap_or(true), kind, &name);
+    let is_password = node.is_password().unwrap_or(true);
+    let secret = map::is_secret(is_password, kind, &name);
+    let may_edit = map::type_name(kind) == "Document" && may_edit_document(node);
+    // Cut before the early returns: a node that is not listed still hides what it holds.
+    let hidden = map::hides(is_password, kind, path, may_edit, secret);
     if node.is_offscreen()? {
-        return Ok((None, secret));
+        return Ok((None, hidden));
     }
     let editable =
         matches!(map::type_name(kind), "ComboBox" | "Document") && editable_value(node).is_some();
     let Some(role) = map::role(kind, editable) else {
-        return Ok((None, secret));
+        return Ok((None, hidden));
     };
     if !map::keep(role, &name) {
-        return Ok((None, secret));
+        return Ok((None, hidden));
     }
     if let Some(step) = path.last_mut() {
         step.name.clone_from(&name);
+    }
+    // A secret text run is never listed, matching the X11 driver.
+    if role == Role::Text && secret {
+        return Ok((None, true));
     }
     // A secret field's text is never even asked for.
     let text: Option<String> = match role == Role::TextField && !secret {
@@ -182,5 +198,5 @@ fn visit(
         enabled: node.is_enabled().unwrap_or(false),
         focused: node.has_keyboard_focus().unwrap_or(false),
     };
-    Ok((Some(element), secret))
+    Ok((Some(element), hidden || secret))
 }

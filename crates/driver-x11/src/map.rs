@@ -1,7 +1,7 @@
 //! Pure rules that turn AT-SPI facts into contract elements.
 
 use atspi::{Role as AtRole, State, StateSet};
-use contract::{Rect, Role};
+use contract::{PathStep, Rect, Role};
 
 /// The contract role of a node, or None when the node is not something to show.
 pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
@@ -50,9 +50,14 @@ pub(crate) fn inside<T>(secret: bool, children: Vec<T>) -> Vec<T> {
 }
 
 /// True when nothing under the node may be read: a password field, or a node named
-/// like a secret. A window or page title names no field, so `titled` nodes stay open.
-pub(crate) fn hides(role: AtRole, titled: bool, name: &str) -> bool {
-    let titled = titled || matches!(role, AtRole::DocumentWeb | AtRole::DocumentFrame);
+/// like a secret. A window or top-level page title names no field, so `titled` nodes
+/// stay open. Nested documents (iframes) stay strict. `ancestors` excludes this node.
+pub(crate) fn hides(role: AtRole, ancestors: &[PathStep], name: &str) -> bool {
+    let is_doc = matches!(role, AtRole::DocumentWeb | AtRole::DocumentFrame);
+    let in_doc = ancestors
+        .iter()
+        .any(|s| s.role == AtRole::DocumentWeb.name() || s.role == AtRole::DocumentFrame.name());
+    let titled = ancestors.is_empty() || (is_doc && !in_doc);
     role == AtRole::PasswordText || (!titled && is_secret(role, name))
 }
 
@@ -87,11 +92,17 @@ mod tests {
 
     #[test]
     fn a_secret_group_hides_what_is_inside() {
-        assert!(hides(AtRole::Panel, false, "Password"));
-        assert!(hides(AtRole::PasswordText, false, ""));
-        assert!(!hides(AtRole::Panel, false, "Search"));
-        assert!(!hides(AtRole::Frame, true, "Reset your password"));
-        assert!(!hides(AtRole::DocumentWeb, false, "Reset your password"));
+        let doc = [PathStep {
+            role: AtRole::DocumentWeb.name().into(),
+            name: String::new(),
+            index: 0,
+        }];
+        assert!(hides(AtRole::Panel, &doc, "Password"));
+        assert!(hides(AtRole::DocumentWeb, &doc, "Password"));
+        assert!(hides(AtRole::PasswordText, &[], ""));
+        assert!(!hides(AtRole::Panel, &doc, "Search"));
+        assert!(!hides(AtRole::Frame, &[], "Reset your password"));
+        assert!(!hides(AtRole::DocumentWeb, &[], "Reset your password"));
     }
 
     #[test]

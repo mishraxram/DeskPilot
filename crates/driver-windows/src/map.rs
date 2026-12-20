@@ -1,7 +1,7 @@
 //! Turns UI Automation control types into contract roles. Plain code with no
 //! Windows calls, so its tests run on every OS.
 
-use contract::{Rect, Role, has_card_number, is_secret_name};
+use contract::{PathStep, Rect, Role, has_card_number, is_secret_name};
 
 /// Control type ids start here; the names below follow in id order.
 const FIRST_ID: i32 = 50000;
@@ -83,6 +83,25 @@ pub(crate) fn is_secret(is_password: bool, kind: i32, name: &str) -> bool {
     is_password || is_secret_name(name) || (text_like && has_card_number(name))
 }
 
+/// True when nothing under the control may be read: a password field, or a node
+/// named like a secret. A window or top-level read-only document title names no
+/// field, so `titled` nodes stay open. Nested documents (iframes) stay strict.
+/// `path` includes the node's own step at the end, when it is not the root.
+pub(crate) fn hides(
+    is_password: bool,
+    kind: i32,
+    path: &[PathStep],
+    may_edit: bool,
+    secret: bool,
+) -> bool {
+    let in_doc = path
+        .split_last()
+        .is_some_and(|(_, ancestors)| ancestors.iter().any(|s| s.role == "Document"));
+    let top_doc = type_name(kind) == "Document" && !may_edit && !in_doc;
+    let titled = path.is_empty() || top_doc;
+    is_password || (!titled && secret)
+}
+
 /// Screen box of a control; None when it has no area.
 pub(crate) fn bounds(x: i32, y: i32, width: i32, height: i32) -> Option<Rect> {
     let (width, height) = (u32::try_from(width).ok()?, u32::try_from(height).ok()?);
@@ -128,5 +147,27 @@ mod tests {
         assert!(is_secret(false, 50026, "Password"));
         assert!(is_secret(false, 50020, "Code sent to 4111 1111 1111 1111"));
         assert!(!is_secret(false, 50020, "Order 1234 saved"));
+    }
+
+    #[test]
+    fn a_secret_group_hides_what_is_inside_but_a_window_title_does_not() {
+        let step = |role: &str| PathStep {
+            role: role.into(),
+            name: String::new(),
+            index: 0,
+        };
+        let top_doc = [step("Document")];
+        let nested_doc = [step("Document"), step("Document")];
+        let group_in_doc = [step("Document"), step("Group")];
+        let pane_in_win = [step("Pane")];
+        assert!(hides(false, 50026, &group_in_doc, false, true));
+        assert!(hides(false, 50033, &pane_in_win, false, true));
+        assert!(hides(true, 50032, &[], false, true));
+        assert!(hides(false, 50030, &top_doc, true, true));
+        // A nested Document (iframe) named like a secret stays hidden.
+        assert!(hides(false, 50030, &nested_doc, false, true));
+        assert!(!hides(false, 50026, &group_in_doc, false, false));
+        assert!(!hides(false, 50032, &[], false, true));
+        assert!(!hides(false, 50030, &top_doc, false, true));
     }
 }

@@ -131,7 +131,7 @@ async fn visit(
     // Some apps pad names with spaces to align shortcuts.
     let mut name = name?.trim().to_owned();
     // Cut before the early returns: a node that is not listed still hides what it holds.
-    let hidden = map::hides(at_role, index.is_none(), &name);
+    let hidden = map::hides(at_role, path, &name);
     let children = map::inside(hidden, children);
     if let Some(index) = index {
         path.push(PathStep {
@@ -159,9 +159,9 @@ async fn visit(
         step.name.clone_from(&name);
     }
     let secret = map::is_secret(at_role, &name);
-    // A secret text run is never listed. A secret field still is, so the plan can refuse
-    // it, unless it sits inside a node that hides what it holds.
-    if role == Role::Text && secret {
+    // A secret text run (including a card number) is never listed. A secret field still
+    // is, so the plan can refuse it, unless it sits inside a node that hides what it holds.
+    if role == Role::Text && (secret || contract::has_card_number(&name)) {
         return Ok((None, Vec::new()));
     }
     // A secret field's text is never even asked for.
