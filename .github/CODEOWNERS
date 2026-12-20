@@ -1,0 +1,8 @@
+# Default owner for all files in the repository.
+* @mishraxram
+
+# Safety-critical policy, contract, security, and CI definitions.
+/crates/policy/ @mishraxram
+/crates/contract/ @mishraxram
+/.github/ @mishraxram
+/SECURITY.md @mishraxram
