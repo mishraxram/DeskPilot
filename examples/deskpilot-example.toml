@@ -1,0 +1,30 @@
+# DeskPilot Example Configuration
+# Copy to deskpilot.toml and customize
+
+# Mode: dry-run, review, act
+# - dry-run: shows plans only, no actions
+# - review: asks before each action
+# - act: auto-runs low-risk actions, asks for high-impact
+mode = "review"
+
+# Apps the agent may see and use
+apps = [
+    "mousepad",
+    "thunar",
+    "firefox"
+]
+
+# High-impact rules: raise actions containing these words
+# Format: "app=word"
+high_impact = [
+    "mousepad=Delete",
+    "mousepad=Close",
+    "thunar=Delete",
+    "firefox=Submit"
+]
+
+# Approval timeout in seconds (default: 60)
+timeout_secs = 60
+
+# Audit log location (default: deskpilot-audit.jsonl)
+audit = "deskpilot-audit.jsonl"

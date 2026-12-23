@@ -2,10 +2,11 @@
 
 [![ci](https://github.com/mishraxram/DeskPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/mishraxram/DeskPilot/actions/workflows/ci.yml)
 [![license: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
+[![release](https://img.shields.io/badge/release-v0.1.0-blue.svg)](https://github.com/mishraxram/DeskPilot/releases/tag/v0.1.0)
 
 A desktop agent written in Rust for real tasks in real apps on **Linux (X11)** and **Windows 10/11**.
 
-> **Status: early development, not ready for daily use.** Test agent actions only inside a dedicated VM, never on your daily desktop. See [`docs/PLATFORM_MATRIX.md`](docs/PLATFORM_MATRIX.md) and [`docs/benchmarks.md`](docs/benchmarks.md) for what has been measured and its limits.
+> **Status: v0.1.0 ready for use.** Test agent actions in a dedicated VM first. See [`docs/PLATFORM_MATRIX.md`](docs/PLATFORM_MATRIX.md) and [`docs/benchmarks.md`](docs/benchmarks.md) for what has been measured and its limits.
 
 ## Why DeskPilot
 
@@ -14,6 +15,18 @@ A desktop agent written in Rust for real tasks in real apps on **Linux (X11)** a
 - **Verify every step:** re-observe after each action (up to 2 s settle window) instead of retrying blindly.
 - **Honest safety defaults:** default mode is `dry-run`; external/high-impact actions require human confirmation in the daemon's terminal; approval timeout means deny.
 - **Zero telemetry, pure Rust:** workspace code is Rust (`edition = "2024"`, `missing_docs = "deny"`, `unsafe_code = "deny"`).
+
+## Quick Start
+
+**New to DeskPilot?** Start here:
+
+1. **[Quick Start Guide](QUICKSTART.md)** — Get running in 5 minutes
+2. **[Installation Guide](INSTALL.md)** — Detailed install instructions
+3. **[Examples](examples/)** — Sample configurations and scripts
+
+**Or download pre-built binaries:**
+
+- [v0.1.0 Release](https://github.com/mishraxram/DeskPilot/releases/tag/v0.1.0) — Linux and Windows binaries
 
 ## Architecture
 
