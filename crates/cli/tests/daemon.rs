@@ -7,7 +7,10 @@ use cli::{Audited, Daemon, TerminalApprover};
 use contract::*;
 use driver_mock::MockDriver;
 use mcp::wire::{Expect, Request, Response};
-use policy::{Approval, ApprovedAction, Approver, Driver, DriverError, Mode, Policy, Safety};
+use policy::{
+    Approval, ApprovedAction, ApprovedSwitch, Approver, Driver, DriverError, Mode, Outcome, Policy,
+    Proposal, Safety,
+};
 
 fn element(id: u32, role: Role, name: &str) -> Element {
     Element {
@@ -38,6 +41,9 @@ struct Switched(MockDriver);
 impl Driver for Switched {
     fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
         self.0.observe(scope)
+    }
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        self.0.switch_window(approved)
     }
     fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
         self.0.window.handle = 9;
@@ -88,11 +94,37 @@ impl Approver for Always {
     fn ask(&mut self, _: &Action) -> Approval {
         self.0
     }
+    fn ask_switch(&mut self, _: &str, _: Duration) -> Approval {
+        self.0
+    }
 }
 
 fn daemon(mode: Mode, driver: MockDriver, answer: Approval) -> Daemon<Vec<u8>> {
     let scope = AppScope {
         apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let policy = Policy::new(mode, scope, Box::new(Always(answer)), TaskId(1), timeout);
+    Daemon::new(Box::new(driver), policy, Vec::new())
+}
+
+fn two_apps() -> MockDriver {
+    let mut driver = mock("mousepad");
+    let window = WindowId {
+        app: "firefox".into(),
+        pid: 3,
+        handle: 4,
+        title: "Form".into(),
+    };
+    driver
+        .windows
+        .push((window, vec![element(1, Role::TextField, "Body")]));
+    driver
+}
+
+fn switch_daemon(mode: Mode, driver: MockDriver, answer: Approval) -> Daemon<Vec<u8>> {
+    let scope = AppScope {
+        apps: vec!["mousepad".into(), "firefox".into()],
     };
     let timeout = Duration::from_secs(5);
     let policy = Policy::new(mode, scope, Box::new(Always(answer)), TaskId(1), timeout);
@@ -182,14 +214,26 @@ fn an_app_outside_the_scope_is_never_read() {
 #[test]
 fn an_out_of_scope_error_lists_only_apps_that_can_be_used() {
     let scope = AppScope {
-        apps: vec!["mousepad".into(), "xterm".into()],
+        apps: vec![
+            "mousepad".into(),
+            "xterm".into(),
+            "keepassxc".into(),
+            "wireshark".into(),
+        ],
     };
     let approver = Box::new(Always(Approval::Yes));
     let timeout = Duration::from_secs(5);
     let policy = Policy::new(Mode::Review, scope, approver, TaskId(1), timeout);
     let mut d = Daemon::new(Box::new(mock("mousepad")), policy, Vec::new());
+    for app in ["keepassxc", "wireshark"] {
+        let reply = d.handle(Request::Observe { app: app.into() });
+        let Response::Error { message } = reply else {
+            panic!("{reply:?}");
+        };
+        assert_eq!(message, "app is out of scope; allowed apps: mousepad");
+    }
     let reply = d.handle(Request::Observe {
-        app: "keepassxc".into(),
+        app: "firefox".into(),
     });
     let Response::Error { message } = reply else {
         panic!("{reply:?}");
@@ -325,6 +369,84 @@ fn only_an_exact_yes_typed_after_the_prompt_approves() {
 }
 
 #[test]
+fn typing_the_answer_does_not_pause_the_next_step() {
+    for (typed, expected_yes) in [("yes", true), ("no", false)] {
+        let safety = Safety::default();
+        let (send, lines) = mpsc::channel();
+        struct Typing {
+            send: Sender<String>,
+            safety: Safety,
+            typed: &'static str,
+        }
+        impl std::io::Write for Typing {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                // The policy keeps the prompt open while the approver asks.
+                assert!(self.safety.in_prompt());
+                assert!(!self.safety.is_paused());
+                self.safety.user_input();
+                assert!(!self.safety.is_paused());
+                self.send.send(self.typed.to_owned()).unwrap();
+                Ok(())
+            }
+        }
+        let screen = Typing {
+            send,
+            safety: safety.clone(),
+            typed,
+        };
+        let approver = Box::new(TerminalApprover::new(lines, screen, safety.clone()));
+        let scope = AppScope {
+            apps: vec!["mousepad".into()],
+        };
+        let mut policy = Policy::new(
+            Mode::Act,
+            scope,
+            approver,
+            TaskId(1),
+            Duration::from_millis(50),
+        )
+        .guarded(safety.clone());
+        let seen = Observation {
+            id: ObservationId(1),
+            window: WindowId {
+                app: "mousepad".into(),
+                pid: 1,
+                handle: 2,
+                title: "Untitled".into(),
+            },
+            elements: vec![element(1, Role::Button, "Send")],
+            truncated: false,
+        };
+        let proposal = Proposal {
+            window: seen.window.clone(),
+            observation_id: seen.id,
+            kind: ActionKind::Click,
+            target: Target {
+                id: ElementId(1),
+                role: Role::Button,
+                name: "Send".into(),
+            },
+            expect: Expectation::Present(Role::Button, "Send".into()),
+        };
+        let outcome = policy.authorize(proposal, &seen).unwrap();
+        if expected_yes {
+            assert!(matches!(outcome, Outcome::Run(_)), "{typed:?} {outcome:?}");
+        } else {
+            assert!(
+                matches!(outcome, Outcome::Denied(Approval::No)),
+                "{typed:?} {outcome:?}"
+            );
+        }
+        assert_eq!(safety.inputs(), 1, "{typed:?}");
+        assert!(!safety.is_paused(), "{typed:?}");
+        assert!(!safety.in_prompt(), "{typed:?}");
+    }
+}
+
+#[test]
 fn a_prompt_ended_by_esc_esc_is_not_a_no() {
     assert_eq!(ask_then(&[], Some("stop"), true), Approval::Stopped);
     // A stop beats a late "no answer" too.
@@ -352,4 +474,91 @@ fn an_answer_that_cannot_be_logged_is_a_no() {
     }
     let mut approver = Audited::new(Box::new(Always(Approval::Yes)), Full);
     assert_eq!(approver.ask(&action(Duration::from_secs(1))), Approval::No);
+    assert_eq!(
+        approver.ask_switch("mousepad", Duration::from_secs(1)),
+        Approval::No
+    );
+}
+
+#[test]
+fn switch_window_asks_and_returns_a_fresh_observation() {
+    let mut d = switch_daemon(Mode::Review, two_apps(), Approval::Yes);
+    let reply = d.handle(Request::SwitchWindow {
+        app: "firefox".into(),
+    });
+    let Response::Screen {
+        observation_id,
+        app,
+        elements,
+        ..
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(app, "firefox");
+    assert_eq!(elements[0].name, "Body");
+    let reply = d.handle(Request::TypeText {
+        observation_id,
+        element_id: 1,
+        text: "hello".into(),
+        expect: Some(Expect::TargetValue("hello".into())),
+    });
+    let (state, detail) = status(reply);
+    assert_eq!(state, "verified", "{detail}");
+    let log = audit(&d);
+    assert!(log.contains("\"kind\":\"switch_window\""), "{log}");
+    assert!(log.contains("\"app\":\"firefox\""), "{log}");
+    assert!(log.contains("verified: switched"), "{log}");
+}
+
+#[test]
+fn switch_window_is_not_run_without_approval() {
+    for (mode, answer) in [
+        (Mode::Guide, Approval::Yes),
+        (Mode::DryRun, Approval::Yes),
+        (Mode::Review, Approval::No),
+        (Mode::Review, Approval::TimedOut),
+    ] {
+        let mut d = switch_daemon(mode, two_apps(), answer);
+        let reply = d.handle(Request::SwitchWindow {
+            app: "firefox".into(),
+        });
+        let (state, _) = status(reply);
+        assert_eq!(state, "not_run", "{mode:?} {answer:?}");
+        let reply = d.handle(Request::Observe {
+            app: "mousepad".into(),
+        });
+        assert!(
+            matches!(&reply, Response::Screen { app, .. } if app == "mousepad"),
+            "{reply:?}"
+        );
+        assert!(audit(&d).contains("not_run"), "{mode:?}");
+    }
+}
+
+#[test]
+fn switch_window_out_of_scope_lists_allowed_apps_and_is_not_logged() {
+    let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let reply = d.handle(Request::SwitchWindow {
+        app: "keepassxc".into(),
+    });
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(message, "app is out of scope; allowed apps: mousepad");
+    assert!(!audit(&d).contains("switch_window"), "{}", audit(&d));
+}
+
+#[test]
+fn switch_window_refuses_its_own_process_window() {
+    let mut driver = two_apps();
+    driver.window.pid = std::process::id();
+    let mut d = switch_daemon(Mode::Act, driver, Approval::Yes);
+    let reply = d.handle(Request::SwitchWindow {
+        app: "mousepad".into(),
+    });
+    let (state, detail) = status(reply);
+    assert_eq!(state, "error", "{detail}");
+    assert!(detail.contains("out of scope"), "{detail}");
+    assert!(audit(&d).contains("error:"), "{}", audit(&d));
 }

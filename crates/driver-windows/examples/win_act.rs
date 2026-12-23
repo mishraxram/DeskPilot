@@ -31,6 +31,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Approval::No
             }
         }
+        fn ask_switch(&mut self, app: &str, timeout: Duration) -> Approval {
+            println!("APPROVE? switch window to {app:?}");
+            let start = Instant::now();
+            let mut line = String::new();
+            let read = std::io::stdin().lock().read_line(&mut line);
+            if start.elapsed() > timeout {
+                Approval::TimedOut
+            } else if read.is_ok() && line.trim() == "yes" {
+                Approval::Yes
+            } else {
+                Approval::No
+            }
+        }
     }
 
     let bios = std::process::Command::new("reg")

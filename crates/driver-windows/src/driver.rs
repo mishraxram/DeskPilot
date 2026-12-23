@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use contract::{ActionId, AppScope, Observation, ObservationId, Reject};
-use policy::{ApprovedAction, Driver, DriverError, Safety};
+use policy::{ApprovedAction, ApprovedSwitch, Driver, DriverError, Safety};
 use uiautomation::UIAutomation;
 
 use crate::{act, monitor, os, walk, window};
@@ -38,8 +38,9 @@ impl WindowsDriver {
     }
 }
 
-impl Driver for WindowsDriver {
-    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
+impl WindowsDriver {
+    /// Read the active window once, after checking the scope and process.
+    fn read_active(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
         let (window, root) = window::active(&self.ui)?;
         // Checked before the tree is read: out-of-scope apps are never looked into.
         if !scope.allows(&window.app) || window.app == APP_HOST || window.pid == std::process::id()
@@ -59,6 +60,34 @@ impl Driver for WindowsDriver {
             truncated: tree.truncated,
         };
         self.last = Some(seen.clone());
+        Ok(seen)
+    }
+}
+
+impl Driver for WindowsDriver {
+    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
+        self.read_active(scope)
+    }
+
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        if !self.spent.insert(approved.action_id()) {
+            return Err(Reject::Duplicate.into());
+        }
+        approved.check_interrupt()?;
+        if approved.app() == APP_HOST {
+            return Err(Reject::OutOfScope.into());
+        }
+        let handle = window::window_for_app(approved.app())?;
+        approved.check_interrupt()?;
+        window::activate(handle)?;
+        let scope = AppScope {
+            apps: vec![approved.app().to_owned()],
+        };
+        let seen = self.read_active(&scope)?;
+        if seen.window.handle != handle {
+            return Err(Reject::WindowChanged.into());
+        }
+        approved.check_interrupt()?;
         Ok(seen)
     }
 

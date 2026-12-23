@@ -7,7 +7,9 @@ use cli::{Daemon, Indicated, Notify};
 use contract::*;
 use driver_mock::MockDriver;
 use mcp::wire::{Expect, Request, Response};
-use policy::{Approval, ApprovedAction, Approver, Driver, DriverError, Mode, Policy};
+use policy::{
+    Approval, ApprovedAction, ApprovedSwitch, Approver, Driver, DriverError, Mode, Policy,
+};
 
 type Seen = Arc<Mutex<String>>;
 
@@ -41,6 +43,9 @@ impl Driver for Marked {
     fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
         self.mock.observe(scope)
     }
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        self.mock.switch_window(approved)
+    }
     fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
         self.seen.lock().unwrap().push_str("[act]");
         if self.fail {
@@ -53,6 +58,9 @@ impl Driver for Marked {
 struct Always(Approval);
 impl Approver for Always {
     fn ask(&mut self, _: &Action) -> Approval {
+        self.0
+    }
+    fn ask_switch(&mut self, _: &str, _: Duration) -> Approval {
         self.0
     }
 }

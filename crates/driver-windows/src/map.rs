@@ -52,7 +52,8 @@ pub(crate) fn type_name(id: i32) -> &'static str {
 
 /// The contract role of a control, or None when it is not something to show.
 /// `editable` is true when the control has a value that can be written.
-pub(crate) fn role(id: i32, editable: bool) -> Option<Role> {
+/// `expandable` is true when a menu entry opens a submenu or a tree item has children.
+pub(crate) fn role(id: i32, editable: bool, expandable: bool) -> Option<Role> {
     match type_name(id) {
         "Button" | "SplitButton" => Some(Role::Button),
         "CheckBox" | "RadioButton" => Some(Role::CheckBox),
@@ -63,8 +64,12 @@ pub(crate) fn role(id: i32, editable: bool) -> Option<Role> {
         "Hyperlink" => Some(Role::Link),
         // A text run is data to read, never a target.
         "Text" => Some(Role::Text),
-        "Menu" | "MenuBar" | "MenuItem" => Some(Role::MenuItem),
+        // Menu and MenuBar are containers; only MenuItem can be acted on.
+        "MenuItem" if expandable => Some(Role::Submenu),
+        "MenuItem" => Some(Role::MenuItem),
+        "Menu" | "MenuBar" => None,
         "TabItem" => Some(Role::Tab),
+        "TreeItem" if expandable => Some(Role::TreeBranch),
         "TreeItem" => Some(Role::TreeItem),
         "ComboBox" | "ListItem" | "DataItem" | "Image" => Some(Role::Unknown),
         _ => None,
@@ -73,7 +78,11 @@ pub(crate) fn role(id: i32, editable: bool) -> Option<Role> {
 
 /// An unnamed image, menu container or text run tells the planner nothing.
 pub(crate) fn keep(role: Role, name: &str) -> bool {
-    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
+    !(name.is_empty()
+        && matches!(
+            role,
+            Role::Unknown | Role::MenuItem | Role::Submenu | Role::Text
+        ))
 }
 
 /// True when a control, or the words it shows, must never be read.
@@ -119,14 +128,19 @@ mod tests {
 
     #[test]
     fn control_types_map_to_roles() {
-        assert_eq!(role(50000, false), Some(Role::Button));
-        assert_eq!(role(50004, false), Some(Role::TextField));
-        assert_eq!(role(50011, false), Some(Role::MenuItem));
-        assert_eq!(role(50019, false), Some(Role::Tab));
-        assert_eq!(role(50030, true), Some(Role::TextField));
-        assert_eq!(role(50030, false), None);
-        assert_eq!(role(50020, false), Some(Role::Text));
-        assert_eq!(role(1, false), None);
+        assert_eq!(role(50000, false, false), Some(Role::Button));
+        assert_eq!(role(50004, false, false), Some(Role::TextField));
+        assert_eq!(role(50011, false, false), Some(Role::MenuItem));
+        assert_eq!(role(50011, false, true), Some(Role::Submenu));
+        assert_eq!(role(50009, false, false), None);
+        assert_eq!(role(50010, false, false), None);
+        assert_eq!(role(50019, false, false), Some(Role::Tab));
+        assert_eq!(role(50024, false, false), Some(Role::TreeItem));
+        assert_eq!(role(50024, false, true), Some(Role::TreeBranch));
+        assert_eq!(role(50030, true, false), Some(Role::TextField));
+        assert_eq!(role(50030, false, false), None);
+        assert_eq!(role(50020, false, false), Some(Role::Text));
+        assert_eq!(role(1, false, false), None);
         assert_eq!(type_name(50033), "Pane");
         assert_eq!(type_name(49999), "Unknown");
     }
@@ -137,6 +151,8 @@ mod tests {
         assert_eq!(bounds(1, 2, -3, 5), None);
         assert!(bounds(-8, -8, 3, 5).is_some());
         assert!(!keep(Role::MenuItem, ""));
+        assert!(!keep(Role::Submenu, ""));
+        assert!(keep(Role::Submenu, "Edit"));
         assert!(keep(Role::Button, ""));
         assert!(!keep(Role::Text, ""));
     }

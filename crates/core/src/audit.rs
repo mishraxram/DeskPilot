@@ -39,6 +39,15 @@ impl<W: Write> AuditLog<W> {
         }))
     }
 
+    /// Record a request to bring an app's window to the front.
+    pub fn switch(&mut self, app: &str) -> io::Result<()> {
+        self.line(json!({
+            "event": "proposal",
+            "app": app,
+            "action": {"kind": "switch_window"},
+        }))
+    }
+
     /// Record the user's answer to an approval prompt.
     pub fn decision(&mut self, what: &str, answer: Approval) -> io::Result<()> {
         let answer = format!("{answer:?}");

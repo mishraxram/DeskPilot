@@ -6,7 +6,7 @@
 use std::io::Write;
 
 use contract::{Action, ActionKind, AppScope, Observation};
-use policy::{ApprovedAction, Driver, DriverError};
+use policy::{ApprovedAction, ApprovedSwitch, Driver, DriverError};
 
 /// Shows a desktop notification: the text, and whether acting has ended.
 pub type Notify = Box<dyn FnMut(&str, bool) -> Result<(), String>>;
@@ -50,13 +50,14 @@ fn describe(action: &Action) -> String {
     format!("{verb} {:?} {:?} in {app:?}", target.role, target.name)
 }
 
-impl<W: Write> Driver for Indicated<W> {
-    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
-        self.inner.observe(scope)
-    }
-
-    fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
-        let start = format!("ACTING: {}", describe(action.action()));
+impl<W: Write> Indicated<W> {
+    /// Show the banner around the driver call, and refuse if it cannot be shown.
+    fn indicated<T>(
+        &mut self,
+        what: &str,
+        run: impl FnOnce(&mut Self) -> Result<T, DriverError>,
+    ) -> Result<T, DriverError> {
+        let start = format!("ACTING: {what}");
         // No visible indicator, no action.
         if let Err(why) = self.show(&start, false) {
             // Take down whatever part of it did appear.
@@ -65,9 +66,9 @@ impl<W: Write> Driver for Indicated<W> {
             }
             return Err(DriverError::NoIndicator(why));
         }
-        let result = self.inner.act(action);
+        let result = run(self);
         let end = match &result {
-            Ok(()) => "ACTING ended".to_owned(),
+            Ok(_) => "ACTING ended".to_owned(),
             // Driver errors can carry text from the app, so escape them too.
             Err(e) => format!("ACTING ended: {:?}", e.to_string()),
         };
@@ -76,5 +77,21 @@ impl<W: Write> Driver for Indicated<W> {
             eprintln!("could not end the ACTING indicator: {e}");
         }
         result
+    }
+}
+
+impl<W: Write> Driver for Indicated<W> {
+    fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
+        self.inner.observe(scope)
+    }
+
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        let what = format!("switch window to {:?}", approved.app());
+        self.indicated(&what, |this| this.inner.switch_window(approved))
+    }
+
+    fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {
+        let what = describe(action.action());
+        self.indicated(&what, |this| this.inner.act(action))
     }
 }

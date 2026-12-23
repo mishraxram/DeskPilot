@@ -8,12 +8,13 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 #[test]
-fn offers_four_tools_and_forwards_them_to_the_daemon() {
+fn offers_five_tools_and_forwards_them_to_the_daemon() {
     let path = std::env::temp_dir().join(format!("deskpilot-mcp-{}.sock", std::process::id()));
     let listener = UnixListener::bind(&path).unwrap();
     let daemon = std::thread::spawn(move || {
         let replies = [
             r#"{"reply":"step","status":"not_run","detail":"denied"}"#,
+            r#"{"reply":"error","message":"out of scope"}"#,
             r#"{"reply":"error","message":"out of scope"}"#,
         ];
         replies.map(|reply| {
@@ -62,7 +63,13 @@ fn offers_four_tools_and_forwards_them_to_the_daemon() {
     // Nothing that approves, or changes the mode or scope.
     assert_eq!(
         names,
-        ["click_element", "observe", "press_key", "type_text"]
+        [
+            "click_element",
+            "observe",
+            "press_key",
+            "switch_window",
+            "type_text"
+        ]
     );
 
     send(call(
@@ -79,17 +86,22 @@ fn offers_four_tools_and_forwards_them_to_the_daemon() {
     );
     assert_ne!(denied["result"]["isError"], true);
 
-    send(call(4, "observe", json!({"app":"keepassxc"})));
+    send(call(4, "switch_window", json!({"app":"keepassxc"})));
+    let switched = receive();
+    assert_eq!(switched["result"]["isError"], true);
+
+    send(call(5, "observe", json!({"app":"keepassxc"})));
     let refused = receive();
     assert_eq!(refused["result"]["isError"], true);
 
     let requests = daemon.join().unwrap();
     assert_eq!(requests[0]["op"], "type_text");
     assert_eq!(requests[0]["text"], "hi");
-    assert_eq!(requests[1], json!({"op":"observe","app":"keepassxc"}));
+    assert_eq!(requests[1], json!({"op":"switch_window","app":"keepassxc"}));
+    assert_eq!(requests[2], json!({"op":"observe","app":"keepassxc"}));
 
     // The stand-in daemon is gone now.
-    send(call(5, "observe", json!({"app":"mousepad"})));
+    send(call(6, "observe", json!({"app":"mousepad"})));
     let unreachable = receive();
     assert_eq!(unreachable["result"]["isError"], true);
     assert!(

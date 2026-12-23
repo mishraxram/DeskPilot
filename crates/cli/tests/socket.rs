@@ -55,6 +55,9 @@ impl Approver for No {
     fn ask(&mut self, _: &Action) -> Approval {
         Approval::No
     }
+    fn ask_switch(&mut self, _: &str, _: Duration) -> Approval {
+        Approval::No
+    }
 }
 
 #[test]

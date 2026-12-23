@@ -13,6 +13,9 @@ impl Approver for Yes {
         (self.1)(&self.0);
         Approval::Yes
     }
+    fn ask_switch(&mut self, _: &str, _: Duration) -> Approval {
+        Approval::Yes
+    }
 }
 
 fn setup(mode: Mode, during: fn(&Safety)) -> (MockDriver, Policy, Safety) {

@@ -404,3 +404,69 @@ fake markers inside a group named "Password", a group named "API key" and a
 Windows: compiles for windows-gnu; not run in a VM.
 
 Same VM, page titled "Reset your password", one run each: before 36 elements, after 31. After the fix the tab, the visible text and the text after the group are still listed, and no marker is.
+
+## 2026-12-22: X11 pointer click fallback, local Xvfb (not a VM)
+
+One-off probe, no model. Private `Xvfb :92` (1280x800) with `xfwm4`, and a temporary
+GTK 3 app: a `Gtk.DrawingArea` exposed to AT-SPI as `PushButton` "DrawButton" with no
+action interface, plus a real `Gtk.Button` "RealButton". Ran a temporary Rust probe
+using `X11Driver`, `Policy` in Review mode with an auto-approver, and one `Click`
+proposal on "DrawButton". Not a real desktop and not the Kali VM.
+
+| check | result |
+|---|---|
+| observe | 2 buttons: "RealButton" and "DrawButton" with bounds |
+| act | `Ok(())`; the app logged `draw-click 210,40` (the box centre) |
+| pointer before / after | `(640, 400)` / `(640, 400)` on the root window |
+
+Earlier, a temporary GTK overlay probe (same Xvfb setup) showed that a sibling drawn over
+the target inside the same window is not caught by the AT-SPI hit test, because GTK
+reports child order, not paint order. Recorded as a limit in `docs/ROADMAP.md` and
+`docs/THREAT_MODEL.md`. The pointer fallback has not run in the Kali VM.
+
+## 2026-12-23: branch checks (roles, switch, pause, policy, pointer), Kali X11 VM
+
+Binaries: `deskpilot` sha256 `2ec0a94303e9ddd3…`, `deskpilotd` `62abf0317273763d…`,
+`examples/observe` `3a5f46c5e1dd93f2…`, `examples/act` `9bf1ab8757e624ef…`
+(release, Linux), plus temporary probes (not committed) run from `/home/kali/dp`
+inside the `kali-test` QEMU VM (`-snapshot`, Xfce, X11). No model. Approvals in the
+daemon runs were typed by Claude through the QEMU monitor (no human gate).
+The snapshot had `xfce4-screensaver` stopped and DPMS off so the active-window
+state stayed reliable.
+
+| check | result |
+|---|---|
+| `observe mousepad` | 22 elements, including `Submenu` File/Edit/Search/View/Document/Help, Buttons New/Open.../Save/..., Tab and TextField |
+| pointer fallback (temporary GTK probe) | `act=Ok(())`; app logged `draw-click 210,40`; pointer restored to `(493,451)` |
+| `switch_window` driver probe | qterminal refused `OutOfScope`; switch to `python3.14` gave title "ProbeWindow", 2 elements; switch to `mousepad` gave 22 elements; missing app `Os("no window found for app \"nosuchapp\"")`; exit 0 |
+| `deskpilot doctor` and `--json` | session x11 (warn `XDG_SESSION_TYPE=tty`), X server ok with XTEST, AT-SPI ok, notifications ok, daemon warn not running; JSON parsed |
+| default-deny direct observe | `observe xfce4-appearance-settings` refused `Rejected(OutOfScope)` although named in scope |
+| lasting pause probe (real Shift key via QEMU monitor) | Act auto-ran File; after input `inputs=1 paused=true`; Edit asked (asked=1), resumed; Search auto-ran; second input paused `switch_window`, switch asked (asked=2), resumed; next switch auto-ran; `PAUSE_VM_OK` |
+| dry-run daemon | observe keepassxc / xfce4-appearance-settings / qterminal refused "out of scope; allowed apps: mousepad, python3.14"; mousepad observe 23 elements; clicks 1-3 `not_run: dry run: nothing was done`; click 4 refused "same action proposed four times in a row"; audit has 4 proposal events, no switch_window |
+| review daemon + MCP `switch_window` | `switch_window python3.14` prompt risk Navigation, approved → title "ProbeWindow" obs=1; `switch_window mousepad` approved → "Untitled 2 - Mousepad" obs=2; `switch_window nosuchapp` approved → error "no window found for app"; qterminal and xfce4-appearance-settings refused out of scope although listed |
+| `--high-impact mousepad=File` | click `Submenu "File"` prompt risk `HighImpact`, approved → verified; click `Submenu "Edit"` prompt risk `Navigation`, approved → verified; without the rule File click prompt risk `Navigation`, approved → verified |
+| CLI rule validation | `--high-impact other=New` refused "not on --app"; `--high-impact mousepad` refused "needs APP=WORD"; `--high-impact mousepad=` refused "non-empty app and word" |
+
+Limits: one run each; the pointer probe is a temporary GTK app, not Mousepad; the
+lasting pause probe was at driver/policy level, not through the daemon; role split
+was checked on Mousepad's AT-SPI tree only. Windows pointer fallback is still not built.
+
+## 2026-12-23: branch checks (roles, switch_window, default-deny, daemon/MCP), Windows 11 VM
+
+Binaries: `deskpilot.exe` sha256 `6a8e5081b1a38aed…`, `deskpilotd.exe` `10995c9d68065a4e…`,
+`examples/win_observe.exe` `bcc167cc5894ed77…`, plus a temporary probe (not committed)
+(release, x86_64-pc-windows-gnu), run from `C:\t` in the Windows 11 Enterprise LTSC
+2024 evaluation VM (build 26100, `-snapshot`, no NIC, serial output). No model.
+The daemon approval was typed by Claude through the QEMU monitor (no human gate).
+
+| check | result |
+|---|---|
+| Notepad observe | 18 elements; top-level File/Edit/Format/View/Help are `Submenu`; no Menu/MenuBar containers |
+| Notepad File menu open (Alt+F) | 26 elements; leaf entries New, New Window, Open..., Save, Save As..., Page Setup..., Print..., Exit are `MenuItem`; top-level entries stay `Submenu` |
+| Explorer observe (`C:\Windows`) | 136 elements; tree entries Desktop, This PC, QEMU VVFAT (D:), QEMU VVFAT (F:), Network are `TreeBranch`; Home, Gallery, pinned folders are `TreeItem` |
+| `switch_window` driver probe | mshta.exe → app mshta.exe title "acttest", 9 elements; notepad.exe → app notepad.exe title "Untitled - Notepad", 18 elements; missing app → `Os("no window found for app \"nosuchapp.exe\"")`; applicationframehost.exe → `Rejected(OutOfScope)`; `WIN_SWITCH_VM_OK` |
+| default-deny observe | `win_observe.exe taskmgr.exe` refused `Rejected(OutOfScope)` |
+| daemon + MCP (`--mode review --app notepad.exe --app mshta.exe --app taskmgr.exe`) | MCP `switch_window taskmgr.exe` → error "app is out of scope; allowed apps: notepad.exe, mshta.exe"; MCP `switch_window notepad.exe` prompted in the daemon console, `yes` sent → audit decision Yes, result "verified: switched to \"notepad.exe\"", MCP reply observation id 1 app notepad.exe title "Untitled - Notepad" |
+
+Limits: one run each; the temporary probe is not committed; keyboard pause, pointer
+fallback and store apps are not tested on Windows.

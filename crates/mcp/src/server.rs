@@ -1,4 +1,4 @@
-//! The MCP server: four tools, each forwarded to the daemon's socket.
+//! The MCP server: five tools, each forwarded to the daemon's socket.
 //!
 //! It holds no policy and no driver. The daemon decides what runs.
 
@@ -109,6 +109,13 @@ struct Observe {
 
 #[derive(Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
+struct SwitchWindow {
+    /// Application name, such as `mousepad`.
+    app: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
 struct ClickElement {
     /// `observation_id` from the last `observe`.
     observation_id: u64,
@@ -158,6 +165,16 @@ impl Bridge {
     )]
     async fn observe(&self, Parameters(p): Parameters<Observe>) -> Result<String, String> {
         self.call(Request::Observe { app: p.app }).await
+    }
+
+    #[tool(
+        description = "Bring an allowed app's window to the front and read it fresh. The user may be asked to approve first."
+    )]
+    async fn switch_window(
+        &self,
+        Parameters(p): Parameters<SwitchWindow>,
+    ) -> Result<String, String> {
+        self.call(Request::SwitchWindow { app: p.app }).await
     }
 
     #[tool(description = "Click an element. The user may be asked to approve first.")]

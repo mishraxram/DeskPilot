@@ -60,6 +60,9 @@ impl Driver for LosesScreen {
         }
         self.0.observe(scope)
     }
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        self.0.switch_window(approved)
+    }
     fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
         self.0.act(approved)
     }
@@ -87,6 +90,9 @@ impl Driver for LagsOnce {
         }
         self.0.observe(scope)
     }
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        self.0.switch_window(approved)
+    }
     fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
         self.0.act(approved)
     }
@@ -107,6 +113,9 @@ impl Driver for StopsWhileActing {
     fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
         self.2 += 1;
         self.0.observe(scope)
+    }
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        self.0.switch_window(approved)
     }
     fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
         self.0.act(approved)?;
@@ -151,6 +160,9 @@ impl Driver for CutList {
         let mut seen = self.0.observe(scope)?;
         seen.truncated = self.1 == 1;
         Ok(seen)
+    }
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        self.0.switch_window(approved)
     }
     fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {
         self.0.act(approved)

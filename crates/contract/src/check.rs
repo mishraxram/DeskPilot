@@ -32,6 +32,9 @@ pub enum Reject {
     /// The same action id arrived twice.
     #[error("duplicate action id")]
     Duplicate,
+    /// The same action arrived four times in a row.
+    #[error("same action proposed four times in a row")]
+    Repeated,
     /// The app is not on the task allowlist.
     #[error("app is out of scope")]
     OutOfScope,

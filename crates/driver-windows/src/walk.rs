@@ -2,7 +2,8 @@
 
 use contract::{Element, ElementId, PathStep, Role, is_secret_value};
 use policy::DriverError;
-use uiautomation::patterns::UIValuePattern;
+use uiautomation::patterns::{UIExpandCollapsePattern, UIValuePattern};
+use uiautomation::types::ExpandCollapseState;
 use uiautomation::{UIAutomation, UIElement, UITreeWalker};
 
 use crate::{map, os};
@@ -138,6 +139,14 @@ fn may_edit_document(node: &UIElement) -> bool {
     }
 }
 
+/// True when a control can open a submenu or expand its children.
+/// Tree items support the pattern even as leaves, so check the state too.
+fn is_expandable(node: &UIElement) -> bool {
+    node.get_pattern::<UIExpandCollapsePattern>()
+        .and_then(|pattern| pattern.get_state())
+        .is_ok_and(|state| state != ExpandCollapseState::LeafNode)
+}
+
 /// One node: its element if it is worth showing, and whether its children are hidden.
 fn visit(
     node: &UIElement,
@@ -157,7 +166,8 @@ fn visit(
     }
     let editable =
         matches!(map::type_name(kind), "ComboBox" | "Document") && editable_value(node).is_some();
-    let Some(role) = map::role(kind, editable) else {
+    let expandable = matches!(map::type_name(kind), "MenuItem" | "TreeItem") && is_expandable(node);
+    let Some(role) = map::role(kind, editable, expandable) else {
         return Ok((None, hidden));
     };
     if !map::keep(role, &name) {

@@ -49,3 +49,16 @@ fn typed_text_and_keys_are_not_logged() {
     let pressed = log_lines(key).join("\n");
     assert!(!pressed.contains('q'), "{pressed}");
 }
+
+#[test]
+fn a_window_switch_is_logged_without_target_fields() {
+    let mut out = Vec::new();
+    let mut log = AuditLog::new(&mut out);
+    log.switch("firefox").unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let value: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(value["event"], "proposal");
+    assert_eq!(value["app"], "firefox");
+    assert_eq!(value["action"]["kind"], "switch_window");
+    assert!(value.get("element").is_none(), "{text}");
+}

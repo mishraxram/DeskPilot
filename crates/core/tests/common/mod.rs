@@ -13,6 +13,9 @@ impl Approver for Yes {
     fn ask(&mut self, _: &Action) -> Approval {
         Approval::Yes
     }
+    fn ask_switch(&mut self, _: &str, _: Duration) -> Approval {
+        Approval::Yes
+    }
 }
 
 pub fn element(id: u32, role: Role, name: &str) -> Element {

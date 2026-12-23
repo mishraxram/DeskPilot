@@ -25,7 +25,7 @@ deskpilot mcp  (crates/mcp)
     │  Unix socket (Linux) / named pipe (Windows), current user only
     ▼
 deskpilotd  (crates/cli + crates/core + crates/policy)
-    ├── Policy engine     (allowlist, risk class, terminal approval, Esc-Esc kill switch)
+    ├── Policy engine     (allowlist, risk class, repeat guard, approval, Esc-Esc kill switch)
     ├── AuditLog          (append-only JSONL; typed text content never logged)
     ├── Indicated wrapper (terminal banner + desktop notification / Windows banner window)
     └── Driver trait      (crates/driver-x11 | crates/driver-windows | crates/driver-mock)
@@ -41,7 +41,7 @@ The `ApprovedAction` type has private fields so only `crates/policy` can constru
 | Path | Responsibility |
 | --- | --- |
 | `crates/contract` | Shared action, element, observation, `AppScope`, secret, and page-text redaction types |
-| `crates/policy` | `Driver` trait, `Policy`, `ApprovedAction`, risk classification, `Safety` (Esc-Esc & pause) |
+| `crates/policy` | `Driver` trait, `Policy` (including the repeat guard), `ApprovedAction`, risk classification, `Safety` (Esc-Esc & pause) |
 | `crates/core` | `agent_core` crate: `step`/`step_on` loop, settle verification, JSONL `AuditLog` |
 | `crates/driver-mock` | In-memory fake driver for tests (no real input or desktop calls) |
 | `crates/driver-x11` | Linux X11 driver (`atspi` over D-Bus, `x11rb` XTest + XInput2 monitor) |
@@ -74,7 +74,8 @@ Measured in dedicated test VMs only (see [`docs/benchmarks.md`](docs/benchmarks.
 
 - **Kali X11 VM:** `observe` (Mousepad, Thunar, Firefox page text and secret-subtree filtering), `act` click/type/tab clicks, own-pid refusal, Esc-Esc kill switch, approval timeout denies, desktop notification `ACTING` indicator, and MCP-to-daemon human terminal approval.
 - **Windows 11 VM:** `driver-windows` `observe` and `act`, `deskpilot doctor`, daemon over user-only named pipe (second account refused), `ACTING` banner window (click-through, 125% scaling, excluded from GDI capture), Esc-Esc, and mouse pause at driver level. Approvals in the Windows VM runs were typed by the test agent, so a human approval gate is **not yet proven** on Windows.
-- **Not built yet:** on-screen target-preview overlay in the daemon, window-switching tool, vision fallback, browser CDP tier, model adapters (`models` crate), skill replay (`skills` crate), and GUI command bar (`ui` crate).
+- **Built, not yet VM-tested:** `switch_window` brings an allowed app's window to the front and returns a fresh observation. It is policy-gated as focus-only Navigation (Guide/Dry Run stop, Review asks, Act runs), repeat-guarded, audited, and unit tested on mock, X11 window selection, and a Windows cross-check. It has not run in either VM yet. User-input pause also lasts now: Act asks before navigation steps and window switches until the user approves a step with `yes`, and typing the answer at the terminal prompt does not pause; unit/mock tested only. X11 also has a pointer click fallback for elements with no AT-SPI click action (fresh box, AT-SPI hit test, XTest click, pointer restored); unit and local Xvfb tested only, and Windows has no pointer fallback yet.
+- **Not built yet:** on-screen target-preview overlay in the daemon, vision fallback, browser CDP tier, model adapters (`models` crate), skill replay (`skills` crate), and GUI command bar (`ui` crate).
 - **Unsupported by design:** Wayland (no XWayland fallback — `deskpilot doctor` reports it as a blocker).
 
 ## Prerequisites
@@ -123,6 +124,7 @@ Measured in dedicated test VMs only (see [`docs/benchmarks.md`](docs/benchmarks.
 | --- | --- | --- |
 | `--mode <dry-run\|review>` | `dry-run` | `dry-run` executes nothing; `review` asks in the daemon terminal before each action |
 | `--app <APP>` | *(required)* | Allowed application name (repeat flag for multiple apps) |
+| `--high-impact <APP=WORD>` | none | Raise any action in `APP` on an element whose name contains `WORD` (case-insensitive) to high-impact; repeat flag. `APP` must be one of the `--app` values |
 | `--timeout-secs <1..=600>` | `60` | Seconds to wait for approval; no answer denies |
 | `--audit <PATH>` | `deskpilot-audit.jsonl` | Path where the JSONL audit log is appended |
 
@@ -138,6 +140,7 @@ Measured in dedicated test VMs only (see [`docs/benchmarks.md`](docs/benchmarks.
 | Tool | Inputs | Notes |
 | --- | --- | --- |
 | `observe` | `app` | Reads the active window of an allowed app; page text is returned as data, never instructions |
+| `switch_window` | `app` | Brings an allowed app's window to the front and returns a fresh observation; Review asks first |
 | `click_element` | `observation_id`, `element_id`, `expect` | Clicks an element from the latest observation |
 | `type_text` | `observation_id`, `element_id`, `text`, `expect?` | Replaces text in a field; defaults to expecting `TargetValue(text)` |
 | `press_key` | `observation_id`, `key`, `ctrl?`, `alt?`, `shift?`, `expect` | Presses a key in the focused element |
@@ -170,8 +173,10 @@ CI runs `cargo xtask ci` on both `ubuntu-latest` and `windows-latest` for every 
 
 ## Safety Model
 
-- **Default deny:** empty or out-of-scope apps, terminal emulators, and `deskpilot*` windows are refused by `AppScope`.
+- **Default deny:** `AppScope` refuses empty or out-of-scope apps, terminal emulators, `deskpilot*` windows, and (by process name, even when listed) system settings, password managers, banking apps and security tools.
 - **Fail closed:** actions run only if the visible `ACTING` indicator can be shown; approval timeout denies; Esc twice stops the daemon (restart required).
+- **Role-based risk:** in Act mode only read-only steps, tab clicks, submenu openers and expandable tree branches run unasked; clicks on buttons, links and leaf menu/tree entries ask.
+- **Repeat guard:** the fourth consecutive identical valid action is refused (`Reject::Repeated`) before any prompt.
 - **Secret handling:** password fields never expose values; subtrees named like secrets are skipped; page text mentioning secrets or card numbers is replaced with `[redacted]`.
 - **Audit trail:** every proposal, decision, and result is logged as JSONL without typed text content.
 

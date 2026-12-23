@@ -23,6 +23,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fn ask(&mut self, _: &Action) -> Approval {
             Approval::No
         }
+        fn ask_switch(&mut self, _: &str, _: Duration) -> Approval {
+            Approval::No
+        }
     }
 
     /// A click on the first element with this role and name.

@@ -24,9 +24,11 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
         | AtRole::Notification
         | AtRole::InfoBar => Role::Text,
         AtRole::Link => Role::Link,
-        AtRole::Menu | AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => {
-            Role::MenuItem
-        }
+        // A menu opens a submenu; menu items perform an action.
+        AtRole::Menu => Role::Submenu,
+        AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => Role::MenuItem,
+        // A tree item that can open holds children; the rest perform an action.
+        AtRole::TreeItem if states.contains(State::Expandable) => Role::TreeBranch,
         AtRole::TreeItem => Role::TreeItem,
         AtRole::PageTab => Role::Tab,
         AtRole::CheckBox | AtRole::RadioButton => Role::CheckBox,
@@ -38,7 +40,11 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
 
 /// False for an entry that has no name to pick it by: an empty cell, menu slot or text run.
 pub(crate) fn keep(role: Role, name: &str) -> bool {
-    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
+    !(name.is_empty()
+        && matches!(
+            role,
+            Role::Unknown | Role::MenuItem | Role::Submenu | Role::Text
+        ))
 }
 
 /// What may be read under a node: nothing at all when the node is secret.
@@ -148,8 +154,24 @@ mod tests {
     }
 
     #[test]
-    fn menu_bar_entries_are_menu_items() {
-        assert_eq!(role(AtRole::Menu, showing()), Some(Role::MenuItem));
+    fn menu_bar_entries_open_submenus() {
+        assert_eq!(role(AtRole::Menu, showing()), Some(Role::Submenu));
+        for leaf in [
+            AtRole::MenuItem,
+            AtRole::CheckMenuItem,
+            AtRole::RadioMenuItem,
+        ] {
+            assert_eq!(role(leaf, showing()), Some(Role::MenuItem));
+        }
+    }
+
+    #[test]
+    fn tree_items_that_can_expand_are_branches() {
+        assert_eq!(role(AtRole::TreeItem, showing()), Some(Role::TreeItem));
+        let branch = showing() | StateSet::new(State::Expandable);
+        assert_eq!(role(AtRole::TreeItem, branch), Some(Role::TreeBranch));
+        assert!(!keep(Role::Submenu, ""));
+        assert!(keep(Role::Submenu, "Edit"));
     }
 
     #[test]

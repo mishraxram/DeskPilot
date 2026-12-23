@@ -1,16 +1,16 @@
-//! Risk from action kind and element role. Element names are never trusted.
+//! Base risk from action kind and element role. Element names are never trusted here.
 
 use contract::{ActionKind, Key, RiskClass, Role};
 
 /// Risk class of doing `kind` to an element with `role`. Anything not listed asks.
-// shortcut: no per-app rules yet, so nothing is HighImpact; add them with the config file.
 pub fn classify(kind: &ActionKind, role: Role) -> RiskClass {
     if matches!(role, Role::Unknown | Role::Text) {
         return RiskClass::External;
     }
     match kind {
+        // Opening a tab, submenu or tree branch only moves through the app; everything else acts.
         ActionKind::Click => match role {
-            Role::Tab => RiskClass::Navigation,
+            Role::Tab | Role::Submenu | Role::TreeBranch => RiskClass::Navigation,
             Role::CheckBox => RiskClass::ReversibleEdit,
             _ => RiskClass::External,
         },

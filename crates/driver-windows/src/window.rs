@@ -5,15 +5,18 @@ use contract::{Reject, WindowId};
 use policy::DriverError;
 use uiautomation::types::Handle;
 use uiautomation::{UIAutomation, UIElement};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
-use windows::core::PWSTR;
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible,
+    SetForegroundWindow,
+};
+use windows::core::{BOOL, PWSTR};
 
 use crate::os;
 
@@ -67,6 +70,53 @@ pub(crate) fn active(ui: &UIAutomation) -> Result<(WindowId, UIElement), DriverE
         title: element.get_name().map_err(os)?,
     };
     Ok((window, element))
+}
+
+/// A visible top-level window belonging to `app` and not to this process.
+pub(crate) fn window_for_app(app: &str) -> Result<u64, DriverError> {
+    let mut handles: Vec<HWND> = Vec::new();
+    // SAFETY: Windows calls the callback synchronously; `handles` outlives the call.
+    unsafe { EnumWindows(Some(collect_visible), LPARAM((&raw mut handles) as isize)) }
+        .map_err(os)?;
+    let own = std::process::id();
+    let mut own_match = false;
+    let mut found = None;
+    for hwnd in handles {
+        let mut pid = 0_u32;
+        // SAFETY: `hwnd` came from EnumWindows and `pid` is a valid out pointer.
+        let thread = unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+        if thread == 0 || pid == 0 {
+            continue;
+        }
+        let Ok(name) = exe_name(pid) else {
+            continue;
+        };
+        if name != app {
+            continue;
+        }
+        if pid == own {
+            own_match = true;
+            continue;
+        }
+        if found.is_none() {
+            found = Some(hwnd.0 as usize as u64);
+        }
+    }
+    if own_match {
+        return Err(Reject::OutOfScope.into());
+    }
+    found.ok_or_else(|| DriverError::Os(format!("no window found for app {app:?}")))
+}
+
+/// Collects visible top-level windows for `EnumWindows`.
+unsafe extern "system" fn collect_visible(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `lparam` is the pointer passed by `window_for_app` for this whole call.
+    let handles = unsafe { &mut *(lparam.0 as *mut Vec<HWND>) };
+    // SAFETY: `hwnd` came from EnumWindows; no pointer arguments are passed.
+    if unsafe { IsWindowVisible(hwnd) }.as_bool() {
+        handles.push(hwnd);
+    }
+    BOOL(1)
 }
 
 /// Lower-case file name of the program a process runs, such as `notepad.exe`.

@@ -2,6 +2,7 @@
 
 mod action;
 mod check;
+mod deny;
 mod screen;
 mod secret;
 mod text;

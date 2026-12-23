@@ -1,5 +1,8 @@
-//! VM check: `act <app> <menu> <terminal-app>` types into the app's text field and clicks one menu.
+//! VM check: `act <app> <menu> <terminal-app> <pointer-button>` types into the
+//! app's text field, clicks one menu, then clicks a button named `<pointer-button>`.
 //!
+//! Pick a button the app draws itself with no AT-SPI action for the last step,
+//! or it takes the AT-SPI action and does not exercise the pointer fallback.
 //! A person runs it inside the test VM and answers every approval. It never
 //! approves anything itself, and it stops unless `DESKPILOT_VM=1` is set on a
 //! QEMU machine.
@@ -38,6 +41,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Approval::No
             }
         }
+        fn ask_switch(&mut self, app: &str, timeout: Duration) -> Approval {
+            println!("APPROVE? switch window to {app:?} within {timeout:?}:");
+            let start = Instant::now();
+            let mut line = String::new();
+            let read = std::io::stdin().lock().read_line(&mut line);
+            if start.elapsed() > timeout {
+                Approval::TimedOut
+            } else if read.is_ok() && line.trim() == "yes" {
+                Approval::Yes
+            } else {
+                Approval::No
+            }
+        }
     }
 
     let product = std::fs::read_to_string("/sys/class/dmi/id/sys_vendor").unwrap_or_default();
@@ -45,8 +61,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("real input: run only in the test VM, with DESKPILOT_VM=1".into());
     }
     let mut args = std::env::args().skip(1);
-    let (Some(app), Some(menu), Some(terminal)) = (args.next(), args.next(), args.next()) else {
-        return Err("usage: act <app> <menu> <terminal-app>".into());
+    let (Some(app), Some(menu), Some(terminal), Some(pointer)) =
+        (args.next(), args.next(), args.next(), args.next())
+    else {
+        return Err("usage: act <app> <menu> <terminal-app> <pointer-button>".into());
     };
 
     let scope = AppScope { apps: vec![app] };
@@ -109,8 +127,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("1. type; expect Ok");
     step(Role::TextField, None, typed(), shows(), |_| {})?;
     println!("2. click menu; expect Ok; check by eye that the menu opened");
-    let open = Expectation::Present(Role::MenuItem, menu.clone());
-    step(Role::MenuItem, Some(&menu), ActionKind::Click, open, |_| {})?;
+    let open = Expectation::Present(Role::Submenu, menu.clone());
+    step(Role::Submenu, Some(&menu), ActionKind::Click, open, |_| {})?;
     println!("3. forged role; expect TargetMismatch (press Escape first)");
     // Picked by the forged role; the driver's own observation still says menu item.
     step(
@@ -120,7 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         shows(),
         |seen| {
             for element in &mut seen.elements {
-                if element.role == Role::MenuItem {
+                if element.role == Role::Submenu {
                     element.role = Role::Button;
                 }
             }
@@ -134,6 +152,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ..seen.window.clone()
         };
     })?;
+    println!("5. click button {pointer:?}; expect Ok; check by eye that it worked");
+    let present = Expectation::Present(Role::Button, pointer.clone());
+    step(
+        Role::Button,
+        Some(&pointer),
+        ActionKind::Click,
+        present,
+        |_| {},
+    )?;
 
     let seen = driver.observe(&scope)?;
     let held = seen

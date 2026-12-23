@@ -8,7 +8,11 @@ use contract::{
     RiskClass, Target, TaskId, WindowId,
 };
 
-use crate::approve::{Approver, Mode, Outcome, authorize};
+use crate::approve::{
+    Approver, Check, Mode, Outcome, SwitchOutcome, SwitchRequest, authorize, authorize_switch,
+};
+use crate::repeat::RepeatGuard;
+use crate::rules::RiskRules;
 use crate::stop::Safety;
 
 /// Shared by every policy, because a driver remembers ids across tasks.
@@ -47,6 +51,8 @@ pub struct Policy {
     task_id: TaskId,
     timeout: Duration,
     safety: Safety,
+    repeat: RepeatGuard,
+    rules: RiskRules,
 }
 
 impl Policy {
@@ -65,12 +71,20 @@ impl Policy {
             task_id,
             timeout,
             safety: Safety::default(),
+            repeat: RepeatGuard::default(),
+            rules: RiskRules::default(),
         }
     }
 
     /// Obey this kill switch and pause. Without it nothing ever stops.
     pub fn guarded(mut self, safety: Safety) -> Self {
         self.safety = safety;
+        self
+    }
+
+    /// Attach the user's per-app high-impact words.
+    pub fn with_rules(mut self, rules: RiskRules) -> Self {
+        self.rules = rules;
         self
     }
 
@@ -82,6 +96,23 @@ impl Policy {
     /// Apps this task may read and act on.
     pub fn scope(&self) -> &AppScope {
         &self.scope
+    }
+
+    /// Check a request to bring an allowed app's window to the front.
+    pub fn authorize_switch(&mut self, app: &str) -> Result<SwitchOutcome, Reject> {
+        let request = SwitchRequest {
+            action_id: ActionId(NEXT_ACTION_ID.fetch_add(1, Ordering::Relaxed)),
+            task_id: self.task_id,
+            app,
+            timeout: self.timeout,
+        };
+        let check = Check {
+            scope: &self.scope,
+            rules: &self.rules,
+            mode: self.mode,
+            safety: &self.safety,
+        };
+        authorize_switch(request, &check, self.approver.as_mut(), &mut self.repeat)
     }
 
     /// Stamp the proposal into an action, then check it and apply the mode.
@@ -100,13 +131,18 @@ impl Policy {
             timeout: self.timeout,
             expect: proposal.expect,
         };
+        let check = Check {
+            scope: &self.scope,
+            rules: &self.rules,
+            mode: self.mode,
+            safety: &self.safety,
+        };
         authorize(
             action,
             seen,
-            &self.scope,
-            self.mode,
+            &check,
             self.approver.as_mut(),
-            &self.safety,
+            &mut self.repeat,
         )
     }
 }

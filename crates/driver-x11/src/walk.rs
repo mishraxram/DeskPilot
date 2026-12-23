@@ -72,7 +72,10 @@ pub(crate) async fn read(
 }
 
 /// The accessible top window that belongs to the active X window.
-async fn frame(bus: &zbus::Connection, window: &WindowId) -> Result<ObjectRefOwned, DriverError> {
+pub(crate) async fn frame(
+    bus: &zbus::Connection,
+    window: &WindowId,
+) -> Result<ObjectRefOwned, DriverError> {
     let dbus = zbus::fdo::DBusProxy::new(bus).await.map_err(os)?;
     let registry = atspi::proxy::accessible::AccessibleProxy::builder(bus)
         .destination("org.a11y.atspi.Registry")

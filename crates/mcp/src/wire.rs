@@ -17,6 +17,11 @@ pub enum Request {
         /// Application name, such as `mousepad`.
         app: String,
     },
+    /// Bring an allowed app's window to the front and read it fresh.
+    SwitchWindow {
+        /// Application name, such as `mousepad`.
+        app: String,
+    },
     /// Click an element of the last observation.
     ClickElement {
         /// Observation the element id came from.

@@ -3,7 +3,7 @@
 use contract::{AppScope, Observation, Reject};
 use thiserror::Error;
 
-use crate::approve::ApprovedAction;
+use crate::approve::{ApprovedAction, ApprovedSwitch};
 
 /// Why a driver could not observe or act.
 #[derive(Debug, Error)]
@@ -23,6 +23,8 @@ pub enum DriverError {
 pub trait Driver {
     /// Read the active window as a list of elements.
     fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError>;
+    /// Bring the approved app's window to the front and read it fresh.
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError>;
     /// Perform one approved action, or refuse it.
     ///
     /// The target's role and name must match the driver's own last
