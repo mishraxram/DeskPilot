@@ -3,9 +3,15 @@
 //! Supports Anthropic, OpenAI-compatible, Gemini, and Ollama.
 
 pub mod anthropic;
+pub mod blackout;
+pub mod config;
 pub mod gemini;
 pub mod ollama;
 pub mod openai_compat;
 pub mod provider;
+pub mod voice;
 
+pub use blackout::BlackoutConfig;
+pub use config::DeskPilotConfig;
 pub use provider::{ModelAbilities, ModelProvider, ProviderConfig};
+pub use voice::VoiceConfig;
