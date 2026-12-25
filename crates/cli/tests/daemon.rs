@@ -1,6 +1,8 @@
 //! The daemon's request handling and terminal approval, on the mock driver.
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cli::{Audited, Daemon, TerminalApprover};
@@ -649,6 +651,80 @@ fn model_daemon(mode: Mode, driver: MockDriver, answer: Approval) -> Daemon<Vec<
     }))
 }
 
+/// A model that answers from a script, one JSON reply per call.
+struct ScriptedModel {
+    script: Arc<Mutex<VecDeque<String>>>,
+}
+
+#[async_trait::async_trait]
+impl models::ModelProvider for ScriptedModel {
+    fn name(&self) -> &str {
+        "scripted"
+    }
+    fn model(&self) -> &str {
+        "scripted-model"
+    }
+    fn abilities(&self) -> models::ModelAbilities {
+        models::ModelAbilities {
+            images: false,
+            tool_calls: false,
+            context_tokens: 4096,
+            cost_per_1k_input: 0.0,
+            cost_per_1k_output: 0.0,
+        }
+    }
+    async fn complete(&self, _: &[models::Message]) -> anyhow::Result<models::Response> {
+        let text = self
+            .script
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("script exhausted")
+            .clone();
+        Ok(models::Response {
+            text,
+            tool_calls: vec![],
+            tokens_used: 10,
+            cost_usd: 0.001,
+        })
+    }
+    async fn ping(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+fn run_daemon(
+    mode: Mode,
+    driver: MockDriver,
+    answer: Approval,
+    answers: Vec<String>,
+) -> Daemon<Vec<u8>> {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let policy = Policy::new(mode, scope, Box::new(Always(answer)), TaskId(1), timeout);
+    let script = Arc::new(Mutex::new(answers.into_iter().collect::<VecDeque<_>>()));
+    Daemon::new(Box::new(driver), policy, Vec::new())
+        .with_planner(Box::new(ScriptedModel { script }))
+}
+
+fn scripted_switch_daemon(
+    mode: Mode,
+    driver: MockDriver,
+    answer: Approval,
+    answers: Vec<String>,
+) -> Daemon<Vec<u8>> {
+    let scope = AppScope {
+        apps: vec!["mousepad".into(), "firefox".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let policy = Policy::new(mode, scope, Box::new(Always(answer)), TaskId(1), timeout);
+    let script = Arc::new(Mutex::new(answers.into_iter().collect::<VecDeque<_>>()));
+    Daemon::new(Box::new(driver), policy, Vec::new())
+        .with_planner(Box::new(ScriptedModel { script }))
+}
+
 #[test]
 fn think_returns_the_models_answer_and_logs_only_counts() {
     let mut d = model_daemon(Mode::Review, mock("mousepad"), Approval::Yes);
@@ -736,4 +812,278 @@ fn think_does_not_change_the_screen_or_the_held_observation() {
     // The held observation is untouched: an action after `think` still works.
     let (state, detail) = status(d.handle(type_text(observation_id)));
     assert_eq!(state, "verified", "{detail}");
+}
+
+#[test]
+fn autonomous_loop_types_then_finishes() {
+    let mut d = run_daemon(
+        Mode::Review,
+        mock("mousepad"),
+        Approval::Yes,
+        vec![
+            r#"{"done":false,"action":{"kind":"type","element_id":1,"text":"hello","expect":{"target_value":"hello"}}}"#.into(),
+            r#"{"done":true}"#.into(),
+        ],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 5,
+    });
+    let Response::Run {
+        status,
+        summary,
+        transcript,
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "success");
+    assert!(summary.contains("1 action"), "{summary}");
+    assert!(
+        transcript.contains("type into TextField Body"),
+        "{transcript}"
+    );
+    assert!(transcript.contains("verified"), "{transcript}");
+    let log = audit(&d);
+    assert!(log.contains("\"event\":\"think\""), "{log}");
+    assert!(log.contains("\"event\":\"proposal\""), "{log}");
+    assert!(log.contains("\"event\":\"result\""), "{log}");
+    // The prompt and the typed text never reach the audit log.
+    assert!(!log.contains("hello"), "{log}");
+    assert!(!log.contains("fill the form"), "{log}");
+}
+
+#[test]
+fn autonomous_loop_stops_at_max_steps() {
+    let mut d = run_daemon(
+        Mode::Review,
+        mock("mousepad"),
+        Approval::Yes,
+        vec![
+            r#"{"done":false,"action":{"kind":"type","element_id":1,"text":"one"}}"#.into(),
+            r#"{"done":false,"action":{"kind":"type","element_id":1,"text":"two"}}"#.into(),
+            r#"{"done":true}"#.into(),
+        ],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 1,
+    });
+    let Response::Run {
+        status, transcript, ..
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "steps");
+    assert_eq!(transcript.lines().count(), 1);
+    assert!(transcript.contains("verified"), "{transcript}");
+}
+
+#[test]
+fn autonomous_loop_retries_a_bad_plan() {
+    let mut d = run_daemon(
+        Mode::Review,
+        mock("mousepad"),
+        Approval::Yes,
+        vec![
+            "I cannot help with that.".into(),
+            r#"{"done":false,"action":{"kind":"type","element_id":1,"text":"hello","expect":{"target_value":"hello"}}}"#.into(),
+            r#"{"done":true}"#.into(),
+        ],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 5,
+    });
+    let Response::Run {
+        status, transcript, ..
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "success");
+    assert!(transcript.contains("not a valid plan"), "{transcript}");
+    assert!(
+        transcript.contains("type into TextField Body"),
+        "{transcript}"
+    );
+}
+
+#[test]
+fn autonomous_loop_stops_when_the_user_says_no() {
+    let mut d = run_daemon(
+        Mode::Review,
+        mock("mousepad"),
+        Approval::No,
+        vec![
+            r#"{"done":false,"action":{"kind":"type","element_id":1,"text":"hello","expect":{"target_value":"hello"}}}"#.into(),
+            r#"{"done":true}"#.into(),
+        ],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 5,
+    });
+    let Response::Run {
+        status, transcript, ..
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "not_run");
+    assert!(transcript.contains("not_run"), "{transcript}");
+    // Nothing was typed.
+    let reply = d.handle(Request::Observe {
+        app: "mousepad".into(),
+    });
+    let Response::Screen { elements, .. } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(elements[0].value, None);
+}
+
+#[test]
+fn autonomous_loop_clicks_and_checks_the_result() {
+    let mut driver = mock("mousepad");
+    driver.on_click = vec![element(2, Role::Button, "Saved")];
+    let mut d = run_daemon(
+        Mode::Review,
+        driver,
+        Approval::Yes,
+        vec![
+            r#"{"done":false,"action":{"kind":"click","element_id":1,"expect":{"present":{"role":"Button","name":"Saved"}}}}"#.into(),
+            r#"{"done":true}"#.into(),
+        ],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "save the form".into(),
+        max_steps: 5,
+    });
+    let Response::Run {
+        status, transcript, ..
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "success");
+    assert!(transcript.contains("click TextField Body"), "{transcript}");
+    assert!(transcript.contains("verified"), "{transcript}");
+}
+
+#[test]
+fn autonomous_loop_switches_apps() {
+    let mut d = scripted_switch_daemon(
+        Mode::Review,
+        two_apps(),
+        Approval::Yes,
+        vec![
+            r#"{"done":false,"action":{"kind":"switch","app":"firefox"}}"#.into(),
+            r#"{"done":true}"#.into(),
+        ],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "work in firefox".into(),
+        max_steps: 5,
+    });
+    let Response::Run {
+        status, transcript, ..
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "success");
+    assert!(transcript.contains("switch to firefox"), "{transcript}");
+}
+
+#[test]
+fn autonomous_loop_refuses_after_a_stop() {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let safety = Safety::default();
+    let policy = Policy::new(
+        Mode::Review,
+        scope,
+        Box::new(Always(Approval::Yes)),
+        TaskId(1),
+        timeout,
+    )
+    .guarded(safety.clone());
+    safety.stop();
+    let script = Arc::new(Mutex::new(VecDeque::from([r#"{"done":true}"#.to_string()])));
+    let mut d = Daemon::new(Box::new(mock("mousepad")), policy, Vec::new())
+        .with_planner(Box::new(ScriptedModel { script }));
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 5,
+    });
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(message, Reject::Stopped.to_string());
+}
+
+#[test]
+fn autonomous_loop_without_a_model_says_so() {
+    let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 5,
+    });
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}")
+    };
+    assert!(message.contains("no usable model"), "{message}");
+}
+
+#[test]
+fn autonomous_loop_dry_run_executes_nothing() {
+    let mut d = run_daemon(
+        Mode::DryRun,
+        mock("mousepad"),
+        Approval::Yes,
+        vec![
+            r#"{"done":false,"action":{"kind":"type","element_id":1,"text":"hello","expect":{"target_value":"hello"}}}"#.into(),
+            r#"{"done":true}"#.into(),
+        ],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 5,
+    });
+    let Response::Run {
+        status, transcript, ..
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "not_run");
+    assert!(transcript.contains("dry run"), "{transcript}");
+    let reply = d.handle(Request::Observe {
+        app: "mousepad".into(),
+    });
+    let Response::Screen { elements, .. } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(elements[0].value, None);
+}
+
+#[test]
+fn autonomous_loop_gives_up_after_bad_plans() {
+    let mut d = run_daemon(
+        Mode::Review,
+        mock("mousepad"),
+        Approval::Yes,
+        vec!["not json".into(); 4],
+    );
+    let reply = d.handle(Request::Run {
+        goal: "fill the form".into(),
+        max_steps: 5,
+    });
+    let Response::Run { status, .. } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(status, "parse");
 }

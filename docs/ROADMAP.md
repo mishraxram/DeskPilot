@@ -16,6 +16,8 @@ Before Phase 0 (blueprint "Phase R", about 2 weeks): Rust Book chapters 1-10, 13
 
 The red-team set has 5 cases in Phase 0 and grows to 10 by the Phase 2 gate.
 
+The own loop is implemented behind MCP `run` (JSON planner, policy/verifier reuse, budgets, transcript) and tested with scripted models; live model calls, two-app VM runs and the Phase 2 gate are still open.
+
 ## Not in v0.1
 
 Payments and purchases, unattended send or delete, always-on microphone, hidden recording, free shell for the model, Wayland, macOS, several agents sharing one mouse.

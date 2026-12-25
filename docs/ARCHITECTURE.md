@@ -169,9 +169,12 @@ After each action the verifier observes again and checks the expectation. A fail
 | `type_text` | observation id, element id, text, expectation (optional) | verdict |
 | `press_key` | observation id, key, ctrl/alt/shift (optional), expectation | verdict |
 | `think` | `prompt` | model text, provider, model, tokens and cost; no action, no screen change, prompt not logged |
+| `run` | goal, max_steps | autonomous loop status, summary and transcript; reuses policy/approver/verifier; refuses after Esc Esc |
 | `list_allowed_apps` | (none) | allowed application names; read-only, no screen read |
 
 `think` uses the planner role from `deskpilot.toml` (or `deskpilotd --config`); the daemon reads and deserializes the full config file and builds only the planner provider, and a missing config means no model. Without a usable model, or when provider setup fails (such as a missing API key), it returns an error telling the user to check `[models.planner]` and its settings (API key if required) and run `deskpilot doctor --ping`. The audit log records an event `think` with provider, model, tokens used and cost, never the prompt. `think` is refused after an Esc-Esc stop. `list_allowed_apps` returns the daemon's allowlist without reading the screen and is refused after an Esc-Esc stop.
+
+`run` is the autonomous loop. Each step it reads the screen, builds a prompt with the goal, the allowlist, the elements and the transcript, and asks the planner for one JSON object: `{"done":true}` or one action (`click`, `type`, `key`, `switch`) with an expectation. The action goes through the existing `Policy`/approver/repeat guard and then the existing verifier; the loop adds no bypass. It stops on max steps, the token/cost budget, a refusal, a stop, or a failed/unknown verification; malformed plans are retried up to 3 times. The transcript is returned to the client; the audit logs proposal/result, never the prompt or typed text. It is tested with scripted models (type, click, switch, denial, max steps, bad-plan retry, stop, no model); live model calls and VM runs are still to measure.
 
 Built on Linux (`crates/mcp`, `deskpilot mcp`); it holds no policy and forwards one request per socket connection. It does nothing without a running `deskpilotd`.
 
@@ -206,7 +209,7 @@ Replay passes the policy gate on every step. A saved skill is not a saved approv
 
 ## 11. Models
 
-The `models` crate now exists with the `ModelProvider` trait (`name`, `model`, `abilities`, `complete`, `ping`) and four adapters: Anthropic, OpenAI-compatible, Gemini and Ollama. `deskpilotd` reads and deserializes the full `deskpilot.toml` (or `deskpilotd --config`) and builds only the `[models.planner]` provider, exposing it through the `think` MCP tool; no model name is hard-coded by the runtime. The user picks planner, routine, safety checker and vision models separately in `deskpilot.toml`, but only the planner role is wired into the runtime so far. The autonomous own-loop planner, routine/safety/vision wiring and live model measurements are still to come. The safety checker model may only raise risk.
+The `models` crate now exists with the `ModelProvider` trait (`name`, `model`, `abilities`, `complete`, `ping`) and four adapters: Anthropic, OpenAI-compatible, Gemini and Ollama. `deskpilotd` reads and deserializes the full `deskpilot.toml` (or `deskpilotd --config`) and builds only the `[models.planner]` provider, exposing it through the `think` MCP tool; no model name is hard-coded by the runtime. The user picks planner, routine, safety checker and vision models separately in `deskpilot.toml`, but only the planner role is wired into the runtime so far. The autonomous own-loop planner is implemented behind MCP `run`: it sends the goal, allowlist, screen elements and transcript to the planner and accepts one JSON action or `done` per step, then reuses the policy/verifier. Routine/safety/vision wiring, live model measurements and tool-call parsing (the adapters still return empty tool calls; the loop uses JSON text) are still to come. The safety checker model may only raise risk.
 
 ## 12. Component decisions
 

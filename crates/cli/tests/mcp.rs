@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 #[test]
-fn offers_seven_tools_and_forwards_them_to_the_daemon() {
+fn offers_eight_tools_and_forwards_them_to_the_daemon() {
     let path = std::env::temp_dir().join(format!("deskpilot-mcp-{}.sock", std::process::id()));
     let listener = UnixListener::bind(&path).unwrap();
     let daemon = std::thread::spawn(move || {
@@ -18,6 +18,7 @@ fn offers_seven_tools_and_forwards_them_to_the_daemon() {
             r#"{"reply":"error","message":"out of scope"}"#,
             r#"{"reply":"think","provider":"fake","model":"test-model","text":"Use the File menu","tokens_used":12,"cost_usd":0.002}"#,
             r#"{"reply":"allowed_apps","apps":["mousepad","firefox"]}"#,
+            r#"{"reply":"run","status":"success","summary":"done","transcript":"1. type -> verified"}"#,
         ];
         replies.map(|reply| {
             let (mut stream, _) = listener.accept().unwrap();
@@ -70,6 +71,7 @@ fn offers_seven_tools_and_forwards_them_to_the_daemon() {
             "list_allowed_apps",
             "observe",
             "press_key",
+            "run",
             "switch_window",
             "think",
             "type_text"
@@ -112,6 +114,17 @@ fn offers_seven_tools_and_forwards_them_to_the_daemon() {
     assert!(text.contains("mousepad"));
     assert!(text.contains("firefox"));
 
+    send(call(
+        8,
+        "run",
+        json!({"goal":"fill the form","max_steps":3}),
+    ));
+    let ran = receive();
+    assert_ne!(ran["result"]["isError"], true);
+    let text = ran["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("success: done"));
+    assert!(text.contains("type -> verified"));
+
     let requests = daemon.join().unwrap();
     assert_eq!(requests[0]["op"], "type_text");
     assert_eq!(requests[0]["text"], "hi");
@@ -119,9 +132,13 @@ fn offers_seven_tools_and_forwards_them_to_the_daemon() {
     assert_eq!(requests[2], json!({"op":"observe","app":"keepassxc"}));
     assert_eq!(requests[3], json!({"op":"think","prompt":"How do I save?"}));
     assert_eq!(requests[4], json!({"op":"allowed_apps"}));
+    assert_eq!(
+        requests[5],
+        json!({"op":"run","goal":"fill the form","max_steps":3})
+    );
 
     // The stand-in daemon is gone now.
-    send(call(8, "observe", json!({"app":"mousepad"})));
+    send(call(9, "observe", json!({"app":"mousepad"})));
     let unreachable = receive();
     assert_eq!(unreachable["result"]["isError"], true);
     assert!(

@@ -69,6 +69,14 @@ pub enum Request {
         /// The question or instruction for the model.
         prompt: String,
     },
+    /// Run the autonomous loop: read the screen, ask the planner for one
+    /// JSON action, policy-check it, execute and verify, and repeat.
+    Run {
+        /// What the agent should accomplish.
+        goal: String,
+        /// Maximum number of actions; 0 means the default of 20.
+        max_steps: usize,
+    },
 }
 
 /// The result a client expects an action to have.
@@ -153,6 +161,16 @@ pub enum Response {
         tokens_used: u32,
         /// Cost in USD, when the provider knows it.
         cost_usd: f64,
+    },
+    /// The autonomous loop finished.
+    Run {
+        /// `success`, `steps`, `budget`, `parse`, `not_run`, `refused`,
+        /// `stopped`, or `error`.
+        status: String,
+        /// One-line summary.
+        summary: String,
+        /// Human-readable steps, one per line.
+        transcript: String,
     },
     /// The request was refused before any action was proposed.
     Error {

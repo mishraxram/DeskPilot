@@ -39,6 +39,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stop
 - MCP `list_allowed_apps` tool: returns the daemon's allowlist without reading
   the screen; refused after an Esc-Esc stop
+- Autonomous loop (`run`): the MCP tool and daemon request take a goal and
+  `max_steps`; the planner gets the goal, allowlist, screen elements and
+  transcript and replies with one JSON object (`done` or one click/type/key/
+  switch action with an expectation). The loop reuses the existing policy,
+  approver, repeat guard, driver and verifier; it stops on max steps, token/
+  cost budget, refusal, stop, or failed/unknown verification; malformed plans
+  are retried up to 3 times. The transcript is returned; the audit logs
+  proposal/result, never prompts or typed text. Refused after Esc Esc.
+- Tests: ten daemon loop tests (type, click, switch, denial, dry run, max
+  steps, bad-plan retry, stop, no model, parse limit) and the MCP forwarding
+  test; full CI green
 - Audit event `think` records provider, model, token count and cost; the
   prompt is never logged
 - `deskpilotd --config <PATH>` (default `deskpilot.toml`) reads and
