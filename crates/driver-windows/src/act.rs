@@ -4,7 +4,7 @@ use contract::{Action, ActionKind, Observation, Reject, Role, check_target};
 use policy::{ApprovedAction, DriverError};
 use uiautomation::UIElement;
 use uiautomation::patterns::{UIInvokePattern, UISelectionItemPattern, UITogglePattern};
-use uiautomation::types::{Point, Rect};
+use uiautomation::types::Point;
 
 use crate::driver::WindowsDriver;
 use crate::{input, os, walk, window};
@@ -111,16 +111,6 @@ fn click(
     pointer_fallback(driver, node, check)
 }
 
-/// Clicks the centre of a non-empty rectangle.
-fn click_point(rect: Rect) -> Option<(i32, i32)> {
-    let width = rect.get_width();
-    let height = rect.get_height();
-    if width <= 0 || height <= 0 {
-        return None;
-    }
-    Some((rect.get_left() + width / 2, rect.get_top() + height / 2))
-}
-
 /// Pointer fallback for controls without Invoke/Toggle/SelectionItem.
 ///
 /// Reads the element's fresh box, asks UIA for the element at the point, and
@@ -133,7 +123,12 @@ fn pointer_fallback(
     check: impl Fn() -> Result<(), Reject>,
 ) -> Result<(), DriverError> {
     let rect = node.get_bounding_rectangle().map_err(os)?;
-    let Some((x, y)) = click_point(rect) else {
+    let Some((x, y)) = crate::coords::click_point(
+        rect.get_left(),
+        rect.get_top(),
+        rect.get_right(),
+        rect.get_bottom(),
+    ) else {
         return Err(DriverError::Os(
             "the element has no clickable box".to_owned(),
         ));
@@ -169,21 +164,5 @@ fn accepted(done: bool) -> Result<(), DriverError> {
         Ok(())
     } else {
         Err(DriverError::Os("the app refused the action".to_owned()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use uiautomation::types::Rect;
-
-    #[test]
-    fn click_point_uses_centre() {
-        assert_eq!(click_point(Rect::new(10, 20, 30, 39)), Some((20, 30)));
-    }
-
-    #[test]
-    fn click_point_refuses_empty_rect() {
-        assert_eq!(click_point(Rect::new(5, 5, 4, 4)), None);
     }
 }

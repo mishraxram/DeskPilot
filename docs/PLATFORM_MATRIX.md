@@ -37,7 +37,7 @@ will stay "not tested" until one is added. Building on Ubuntu 22.04 is not a des
   The design reads text back before any submit.
 - **Menu and tree roles:** X11 and Windows map a submenu opener to `Submenu` and an expandable tree item to `TreeBranch`; leaf entries stay `MenuItem`/`TreeItem` (VM checked on Mousepad, Notepad and Explorer, 2026-12-23).
 - **X11 security:** any client can read the screen and keys and inject input. See `THREAT_MODEL.md`.
-- **X11 pointer fallback:** an element with no AT-SPI click action is clicked with XTest at its fresh box centre after an AT-SPI hit test and an X11 window check; unit, local Xvfb and one Kali VM GTK-probe check (2026-12-23), not yet tested on a real app other than the probe. Windows pointer fallback is built (live bounds, UIA ElementFromPoint parent walk, SendInput click, pointer restored), unit-tested and cross-compiled; Windows VM verification pending.
+- **X11 pointer fallback:** an element with no AT-SPI click action is clicked with XTest at its fresh box centre after an AT-SPI hit test and an X11 window check; unit, local Xvfb and one Kali VM GTK-probe check (2026-12-23), not yet tested on a real app other than the probe. Windows pointer fallback is built (live bounds, UIA ElementFromPoint parent walk, SendInput click, pointer restored), geometry unit tests run on every host and the click path is cross-compiled for Windows; Windows VM verification pending.
 - **Overlay on Kali (Xfce):** transparency probably needs the compositor switched on.
   The fallback is a small borderless window.
 - **Global hotkey on Linux:** the chosen crate covers X11 only.

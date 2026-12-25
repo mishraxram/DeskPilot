@@ -11,6 +11,8 @@ mod sddl;
 
 #[cfg(windows)]
 mod act;
+#[cfg(any(windows, test))]
+mod coords;
 
 #[cfg(windows)]
 mod driver;
