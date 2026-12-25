@@ -85,3 +85,24 @@ impl DeskPilotConfig {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn example_config_loads() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/deskpilot-example.toml"
+        );
+        let config = DeskPilotConfig::load(path).expect("example config must load");
+        assert_eq!(config.timeout_secs, 60);
+        assert_eq!(
+            config.blackout_apps,
+            vec!["1password", "bitwarden", "lastpass"]
+        );
+        assert_eq!(config.models.planner.provider, "ollama");
+        assert!(!config.voice.enabled);
+    }
+}

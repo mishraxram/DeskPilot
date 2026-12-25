@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Models crate (`crates/models`)**
 - `ModelProvider` trait: async `complete()` and `ping()`, `Send + Sync`
+- `ModelProvider::model()` on the trait and all four adapters
 - Four adapters: Anthropic (Claude 3.5/3), OpenAI-compatible (OpenAI, DeepSeek,
   OpenRouter, Groq, LM Studio, vLLM), Gemini, Ollama (local, free)
 - `create_provider()` factory: builds a provider from a `ProviderConfig`;
@@ -31,15 +32,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `deskpilot doctor --init`: writes a default `deskpilot.toml`; refuses to
   overwrite an existing file
 
+**MCP `think` and daemon config**
+- MCP `think` tool and daemon handling: asks the daemon's configured planner
+  and returns the model's text with provider, model, tokens used and cost; no
+  action is proposed and nothing on screen changes; refused after an Esc-Esc
+  stop
+- Audit event `think` records provider, model, token count and cost; the
+  prompt is never logged
+- `deskpilotd --config <PATH>` (default `deskpilot.toml`) reads and
+  deserializes the full config file and builds only the planner provider; a
+  missing file means no model and the daemon still runs; a malformed config or
+  failed provider setup is reported to stderr and the daemon runs without a
+  model
+
+**Tests**
+- Unit tests for `load_planner` (missing, malformed and local cases), daemon
+  `think` paths, and MCP `think` forwarding
+
 ### Fixed
 - `cli` now depends on `models`; the WIP doctor rewrite compiled against a
   crate it did not declare
 - `deskpilot doctor --init` ran after the report's exit-code check, so a
   blocked machine never got its config file; it now runs first
-
-### Tested
-- 39 test suites green; clippy `-D warnings` clean; `cargo fmt` clean
-- `deskpilot doctor --init` smoke-tested: writes config, re-run refuses
+- Missing `deskpilot.toml` no longer prints a startup error; the daemon starts
+  without a model
+- `think`'s no-model error now points at `[models.planner]`, its settings (API
+  key if required) and `deskpilot doctor --ping` instead of `deskpilot doctor
+  --init`
+- A failed tokio runtime build in the daemon now returns an error instead of
+  panicking
+- `examples/deskpilot-example.toml` now matches the real config schema (model
+  roles, voice and blackout apps); it previously had unknown keys and no
+  `[models]` sections. A test now loads it.
 
 ## [v0.1.0] - 2026-12-23
 

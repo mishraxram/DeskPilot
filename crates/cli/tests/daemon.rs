@@ -562,3 +562,138 @@ fn switch_window_refuses_its_own_process_window() {
     assert!(detail.contains("out of scope"), "{detail}");
     assert!(audit(&d).contains("error:"), "{}", audit(&d));
 }
+
+/// A fake model that answers without a network call.
+struct FakeModel {
+    answer: String,
+}
+
+#[async_trait::async_trait]
+impl models::ModelProvider for FakeModel {
+    fn name(&self) -> &str {
+        "fake"
+    }
+    fn model(&self) -> &str {
+        "fake-model-1"
+    }
+    fn abilities(&self) -> models::ModelAbilities {
+        models::ModelAbilities {
+            images: false,
+            tool_calls: false,
+            context_tokens: 4096,
+            cost_per_1k_input: 0.0,
+            cost_per_1k_output: 0.0,
+        }
+    }
+    async fn complete(&self, _: &[models::Message]) -> anyhow::Result<models::Response> {
+        Ok(models::Response {
+            text: self.answer.clone(),
+            tool_calls: vec![],
+            tokens_used: 10,
+            cost_usd: 0.001,
+        })
+    }
+    async fn ping(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+fn model_daemon(mode: Mode, driver: MockDriver, answer: Approval) -> Daemon<Vec<u8>> {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let policy = Policy::new(mode, scope, Box::new(Always(answer)), TaskId(1), timeout);
+    Daemon::new(Box::new(driver), policy, Vec::new()).with_planner(Box::new(FakeModel {
+        answer: "Use the File menu".into(),
+    }))
+}
+
+#[test]
+fn think_returns_the_models_answer_and_logs_only_counts() {
+    let mut d = model_daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let reply = d.handle(Request::Think {
+        prompt: "How do I save a file?".into(),
+    });
+    let Response::Think {
+        provider,
+        model,
+        text,
+        tokens_used,
+        cost_usd,
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(provider, "fake");
+    assert_eq!(model, "fake-model-1");
+    assert_eq!(text, "Use the File menu");
+    assert_eq!(tokens_used, 10);
+    assert!((cost_usd - 0.001).abs() < 1e-9);
+    // The prompt never reaches the audit log: only counts and cost.
+    let log = audit(&d);
+    assert!(log.contains("\"event\":\"think\""), "{log}");
+    assert!(log.contains("\"provider\":\"fake\""), "{log}");
+    assert!(log.contains("\"model\":\"fake-model-1\""), "{log}");
+    assert!(!log.contains("How do I save"), "{log}");
+}
+
+#[test]
+fn think_without_a_model_says_so() {
+    let mut d = daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let reply = d.handle(Request::Think {
+        prompt: "anything".into(),
+    });
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}")
+    };
+    assert!(message.contains("no usable model"), "{message}");
+    assert!(message.contains("[models.planner]"), "{message}");
+    assert!(message.contains("--config"), "{message}");
+    assert!(message.contains("(API key if required)"), "{message}");
+    assert!(message.contains("doctor --ping"), "{message}");
+    assert!(!message.contains("--init"), "{message}");
+}
+
+#[test]
+fn think_after_a_stop_is_refused() {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let safety = Safety::default();
+    let policy = Policy::new(
+        Mode::Review,
+        scope,
+        Box::new(Always(Approval::Yes)),
+        TaskId(1),
+        timeout,
+    )
+    .guarded(safety.clone());
+    let mut d = Daemon::new(Box::new(mock("mousepad")), policy, Vec::new()).with_planner(Box::new(
+        FakeModel {
+            answer: "ok".into(),
+        },
+    ));
+    safety.stop();
+    let reply = d.handle(Request::Think {
+        prompt: "anything".into(),
+    });
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(message, Reject::Stopped.to_string());
+}
+
+#[test]
+fn think_does_not_change_the_screen_or_the_held_observation() {
+    let mut d = model_daemon(Mode::Review, mock("mousepad"), Approval::Yes);
+    let observation_id = observe(&mut d);
+    let reply = d.handle(Request::Think {
+        prompt: "plan something".into(),
+    });
+    assert!(matches!(reply, Response::Think { .. }), "{reply:?}");
+    // The held observation is untouched: an action after `think` still works.
+    let (state, detail) = status(d.handle(type_text(observation_id)));
+    assert_eq!(state, "verified", "{detail}");
+}

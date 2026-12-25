@@ -69,6 +69,9 @@ pub trait ModelProvider: Send + Sync {
     /// Provider name.
     fn name(&self) -> &str;
 
+    /// Model name within the provider, such as `claude-3-5-sonnet-20241022`.
+    fn model(&self) -> &str;
+
     /// What this model can do.
     fn abilities(&self) -> ModelAbilities;
 

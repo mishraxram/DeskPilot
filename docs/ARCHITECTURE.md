@@ -168,6 +168,9 @@ After each action the verifier observes again and checks the expectation. A fail
 | `click_element` | observation id, element id, expectation | verdict |
 | `type_text` | observation id, element id, text, expectation (optional) | verdict |
 | `press_key` | observation id, key, ctrl/alt/shift (optional), expectation | verdict |
+| `think` | `prompt` | model text, provider, model, tokens and cost; no action, no screen change, prompt not logged |
+
+`think` uses the planner role from `deskpilot.toml` (or `deskpilotd --config`); the daemon reads and deserializes the full config file and builds only the planner provider, and a missing config means no model. Without a usable model, or when provider setup fails (such as a missing API key), it returns an error telling the user to check `[models.planner]` and its settings (API key if required) and run `deskpilot doctor --ping`. The audit log records an event `think` with provider, model, tokens used and cost, never the prompt. `think` is refused after an Esc-Esc stop.
 
 Built on Linux (`crates/mcp`, `deskpilot mcp`); it holds no policy and forwards one request per socket connection. It does nothing without a running `deskpilotd`.
 
@@ -202,7 +205,7 @@ Replay passes the policy gate on every step. A saved skill is not a saved approv
 
 ## 11. Models
 
-One `ModelProvider` trait reports each model's abilities (images, tool calls, context size). Adapters: Anthropic, OpenAI-compatible, Gemini, Ollama, mock. The user picks planner, routine, safety checker and vision model separately in `deskpilot.toml`; each is labelled local or cloud. No model name is hard-coded. Phase 1 needs no adapter because the MCP client is the brain. The safety checker model may only raise risk.
+The `models` crate now exists with the `ModelProvider` trait (`name`, `model`, `abilities`, `complete`, `ping`) and four adapters: Anthropic, OpenAI-compatible, Gemini and Ollama. `deskpilotd` reads and deserializes the full `deskpilot.toml` (or `deskpilotd --config`) and builds only the `[models.planner]` provider, exposing it through the `think` MCP tool; no model name is hard-coded by the runtime. The user picks planner, routine, safety checker and vision models separately in `deskpilot.toml`, but only the planner role is wired into the runtime so far. The autonomous own-loop planner, routine/safety/vision wiring and live model measurements are still to come. The safety checker model may only raise risk.
 
 ## 12. Component decisions
 
@@ -288,7 +291,7 @@ The code is smaller than this proposal. Differences:
 - `driver-x11` `act` has run in the Kali VM against Mousepad only (`benchmarks.md`). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
 - Pointer click fallback (X11): when no AT-SPI click action matches, `driver-x11` reads the element's fresh screen box, walks the AT-SPI hit test down from the window frame (the target must be on that path) and only then clicks the box centre with XTest, putting the pointer back. The hit test is geometric, so a sibling drawn over the target inside the same window is not caught (probed with a GTK overlay); another window over the point is refused by the X11 pointer and top-level window check. Unit tested, checked under local Xvfb, and passed a Kali VM GTK-probe run (2026-12-23, `benchmarks.md`). Windows still refuses elements with no UI Automation pattern (`ROADMAP.md`).
 - Page text (`Role::Text`) is listed after the controls, so ids stay equal to positions, and is refused as a target (`Reject::Malformed`). `contract::append_text` cleans it onto one line, caps it at 200 runs, 500 chars each and 16 KiB, and replaces a run whole by `[redacted]` when it names a secret or holds a card number. `driver-x11` reads a text run's words from the AT-SPI Text interface; `driver-windows` uses the control name (the Text pattern is not read yet). Caps are fixed without eval numbers yet.
-- Not created yet: the `models`, `skills` and `ui` crates.
+- `models` exists now (model adapters and config loading; planner only via `think`); the `skills` and `ui` crates are not created yet.
 
 ### `act` on X11: designs considered
 

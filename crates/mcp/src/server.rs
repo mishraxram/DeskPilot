@@ -1,4 +1,4 @@
-//! The MCP server: five tools, each forwarded to the daemon's socket.
+//! The MCP server: six tools, each forwarded to the daemon's socket.
 //!
 //! It holds no policy and no driver. The daemon decides what runs.
 
@@ -158,6 +158,13 @@ struct PressKey {
     expect: Expect,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct Think {
+    /// The question or instruction for the model. No action is taken.
+    prompt: String,
+}
+
 #[tool_router(server_handler)]
 impl Bridge {
     #[tool(
@@ -214,5 +221,12 @@ impl Bridge {
             expect: p.expect,
         })
         .await
+    }
+
+    #[tool(
+        description = "Ask the daemon's configured model a question. No action is taken and nothing on screen changes. The answer is the model's text, with tokens and cost."
+    )]
+    async fn think(&self, Parameters(p): Parameters<Think>) -> Result<String, String> {
+        self.call(Request::Think { prompt: p.prompt }).await
     }
 }

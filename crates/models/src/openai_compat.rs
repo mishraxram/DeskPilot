@@ -73,6 +73,10 @@ impl ModelProvider for OpenAICompatProvider {
         "openai"
     }
 
+    fn model(&self) -> &str {
+        &self.config.model
+    }
+
     fn abilities(&self) -> ModelAbilities {
         ModelAbilities {
             images: true, // GPT-4 Vision

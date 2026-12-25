@@ -88,7 +88,8 @@ Measured in dedicated test VMs only (see [`docs/benchmarks.md`](docs/benchmarks.
 - **Kali X11 VM:** `observe` (Mousepad, Thunar, Firefox page text and secret-subtree filtering), `act` click/type/tab clicks, own-pid refusal, Esc-Esc kill switch, approval timeout denies, desktop notification `ACTING` indicator, and MCP-to-daemon human terminal approval.
 - **Windows 11 VM:** `driver-windows` `observe` and `act`, `deskpilot doctor`, daemon over user-only named pipe (second account refused), `ACTING` banner window (click-through, 125% scaling, excluded from GDI capture), Esc-Esc, and mouse pause at driver level. Approvals in the Windows VM runs were typed by the test agent, so a human approval gate is **not yet proven** on Windows.
 - **Built, not yet VM-tested:** `switch_window` brings an allowed app's window to the front and returns a fresh observation. It is policy-gated as focus-only Navigation (Guide/Dry Run stop, Review asks, Act runs), repeat-guarded, audited, and unit tested on mock, X11 window selection, and a Windows cross-check. It has not run in either VM yet. User-input pause also lasts now: Act asks before navigation steps and window switches until the user approves a step with `yes`, and typing the answer at the terminal prompt does not pause; unit/mock tested only. X11 also has a pointer click fallback for elements with no AT-SPI click action (fresh box, AT-SPI hit test, XTest click, pointer restored); unit and local Xvfb tested only, and Windows has no pointer fallback yet.
-- **Not built yet:** on-screen target-preview overlay in the daemon, vision fallback, browser CDP tier, model adapters (`models` crate), skill replay (`skills` crate), and GUI command bar (`ui` crate).
+- **Model adapters (not live-tested):** `crates/models` has the Anthropic, OpenAI-compatible, Gemini and Ollama adapters plus config loading, and `deskpilotd` can ask its configured planner a question via the MCP `think` tool. The adapters have no unit tests yet; `cli` tests cover config loading and `think` with a fake model. No live model call has been measured yet.
+- **Not built yet:** the autonomous model loop that turns plans into policy-gated actions, the on-screen target-preview overlay in the daemon, vision fallback, browser CDP tier, skill replay (`skills` crate), and GUI command bar (`ui` crate).
 - **Unsupported by design:** Wayland (no XWayland fallback — `deskpilot doctor` reports it as a blocker).
 
 ## Prerequisites
@@ -140,6 +141,7 @@ Measured in dedicated test VMs only (see [`docs/benchmarks.md`](docs/benchmarks.
 | `--high-impact <APP=WORD>` | none | Raise any action in `APP` on an element whose name contains `WORD` (case-insensitive) to high-impact; repeat flag. `APP` must be one of the `--app` values |
 | `--timeout-secs <1..=600>` | `60` | Seconds to wait for approval; no answer denies |
 | `--audit <PATH>` | `deskpilot-audit.jsonl` | Path where the JSONL audit log is appended |
+| `--config <PATH>` | `deskpilot.toml` | Config file with the planner model used by the MCP `think` tool. A missing file means no model; the daemon still runs. |
 
 #### `deskpilot`
 
@@ -157,6 +159,7 @@ Measured in dedicated test VMs only (see [`docs/benchmarks.md`](docs/benchmarks.
 | `click_element` | `observation_id`, `element_id`, `expect` | Clicks an element from the latest observation |
 | `type_text` | `observation_id`, `element_id`, `text`, `expect?` | Replaces text in a field; defaults to expecting `TargetValue(text)` |
 | `press_key` | `observation_id`, `key`, `ctrl?`, `alt?`, `shift?`, `expect` | Presses a key in the focused element |
+| `think` | `prompt` | Asks the daemon's configured planner model; no action and no screen change. The prompt is not logged; the audit event records provider, model, token count and cost. |
 
 There is intentionally **no** tool to approve actions, change mode or app scope, run shell commands, or capture raw screenshots.
 
@@ -170,7 +173,7 @@ There is intentionally **no** tool to approve actions, change mode or app scope,
 | `DESKPILOT_VM` | VM-only driver examples | Must be `1` (plus QEMU hardware check) to run `act`, `clicks`, `own`, `win_act` |
 | `CARGO` | `cargo xtask` | Overrides the `cargo` binary path |
 
-No API keys are required to build, test, or run DeskPilot itself.
+No API keys are required to build, test, or run DeskPilot itself. A configured cloud planner (`[models.planner]`) needs the API key named by its `api_key_env` setting (for example `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY`) when `deskpilot doctor --ping` or MCP `think` calls it; local Ollama needs none.
 
 ## Development Workflow
 

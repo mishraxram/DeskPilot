@@ -61,6 +61,12 @@ pub enum Request {
         /// What the screen should show afterwards.
         expect: Expect,
     },
+    /// Ask the daemon's configured model a question. No action is proposed
+    /// and nothing on screen changes.
+    Think {
+        /// The question or instruction for the model.
+        prompt: String,
+    },
 }
 
 /// The result a client expects an action to have.
@@ -127,6 +133,19 @@ pub enum Response {
         status: String,
         /// Why, in words.
         detail: String,
+    },
+    /// What a model answered to `think`.
+    Think {
+        /// Provider name that answered.
+        provider: String,
+        /// Model name that answered.
+        model: String,
+        /// The model's text answer.
+        text: String,
+        /// Tokens the call used, when the API reports them.
+        tokens_used: u32,
+        /// Cost in USD, when the provider knows it.
+        cost_usd: f64,
     },
     /// The request was refused before any action was proposed.
     Error {

@@ -10,6 +10,7 @@ use contract::{
     ActionKind, AppScope, Element, Expectation, Key, Observation, Reject, Role, Target,
 };
 use mcp::wire::{Expect, Item, Request, Response};
+use models::{Message, ModelProvider};
 use policy::{Approval, Driver, Outcome, Policy, Proposal, SwitchOutcome};
 
 /// Everything one daemon owns.
@@ -18,6 +19,11 @@ pub struct Daemon<W: Write> {
     policy: Policy,
     audit: AuditLog<W>,
     held: Option<Observation>,
+    /// The planner model, when `deskpilot.toml` configured one.
+    planner: Option<Box<dyn ModelProvider>>,
+    /// Runs the async model calls; built lazily so a daemon with no model
+    /// never pays for a runtime.
+    runtime: Option<tokio::runtime::Runtime>,
 }
 
 impl<W: Write> Daemon<W> {
@@ -28,7 +34,15 @@ impl<W: Write> Daemon<W> {
             policy,
             audit: AuditLog::new(audit),
             held: None,
+            planner: None,
+            runtime: None,
         }
+    }
+
+    /// Give the daemon a planner model for `think` requests.
+    pub fn with_planner(mut self, planner: Box<dyn ModelProvider>) -> Self {
+        self.planner = Some(planner);
+        self
     }
 
     /// Where the audit lines went.
@@ -41,6 +55,7 @@ impl<W: Write> Daemon<W> {
         let answer = match request {
             Request::Observe { app } => self.observe(app),
             Request::SwitchWindow { app } => self.switch(app),
+            Request::Think { prompt } => self.think(prompt),
             other => self.act(other),
         };
         answer.unwrap_or_else(|message| Response::Error { message })
@@ -58,6 +73,51 @@ impl<W: Write> Daemon<W> {
             .observe(&wanted)
             .map_err(|e| format!("{e} (is the app's window in front?)"))?;
         Ok(self.screen(seen))
+    }
+
+    /// Ask the planner model a question. No action, no screen change, and the
+    /// prompt never reaches the audit log: only the counts and the cost do.
+    fn think(&mut self, prompt: String) -> Result<Response, String> {
+        if self.policy.is_stopped() {
+            return Err(Reject::Stopped.to_string());
+        }
+        let Some(planner) = self.planner.as_ref() else {
+            return Err(
+                "no usable model; check [models.planner] in the daemon's config file (deskpilot.toml or --config) and its settings (API key if required), then run 'deskpilot doctor --ping'"
+                    .to_owned(),
+            );
+        };
+        let provider = planner.name().to_owned();
+        let model = planner.model().to_owned();
+        let messages = vec![Message {
+            role: "user".into(),
+            content: prompt,
+        }];
+        if self.runtime.is_none() {
+            let built = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| format!("cannot start model runtime: {e}"))?;
+            self.runtime = Some(built);
+        }
+        let Some(runtime) = self.runtime.as_ref() else {
+            return Err("model runtime is unavailable".to_owned());
+        };
+        let response = runtime
+            .block_on(planner.complete(&messages))
+            .map_err(|e| format!("model call failed: {e:#}"))?;
+        // The prompt is not logged: only the counts and the cost are. A failed
+        // log line does not take the answer down with it.
+        let _ = self
+            .audit
+            .think(&provider, &model, response.tokens_used, response.cost_usd);
+        Ok(Response::Think {
+            provider,
+            model,
+            text: response.text,
+            tokens_used: response.tokens_used,
+            cost_usd: response.cost_usd,
+        })
     }
 
     /// True when `app` is on the task allowlist; otherwise list what is.
@@ -208,7 +268,7 @@ fn item(element: &Element) -> Item {
 
 fn propose(seen: &Observation, request: Request) -> Result<Proposal, String> {
     let (observation_id, element_id, kind, expect) = match request {
-        Request::Observe { .. } | Request::SwitchWindow { .. } => {
+        Request::Observe { .. } | Request::SwitchWindow { .. } | Request::Think { .. } => {
             return Err("not an action".into());
         }
         Request::ClickElement {

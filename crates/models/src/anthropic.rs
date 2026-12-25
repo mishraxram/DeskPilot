@@ -67,6 +67,10 @@ impl ModelProvider for AnthropicProvider {
         "anthropic"
     }
 
+    fn model(&self) -> &str {
+        &self.config.model
+    }
+
     fn abilities(&self) -> ModelAbilities {
         ModelAbilities {
             images: true, // Claude 3 supports images

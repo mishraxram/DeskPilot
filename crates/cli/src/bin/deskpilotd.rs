@@ -7,7 +7,7 @@ fn main() -> anyhow::Result<()> {
 mod daemon {
     use std::fs::{File, OpenOptions};
     use std::io::BufRead;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -36,6 +36,9 @@ mod daemon {
         /// Where the JSONL audit log is appended.
         #[arg(long, default_value = "deskpilot-audit.jsonl")]
         audit: PathBuf,
+        /// Configuration file for models and voice. Defaults to deskpilot.toml.
+        #[arg(long, default_value = "deskpilot.toml")]
+        config: PathBuf,
     }
 
     #[derive(Clone, Copy, ValueEnum)]
@@ -96,7 +99,20 @@ mod daemon {
             driver_windows::acting_banner(),
         );
         let driver = Indicated::new(Box::new(driver), std::io::stdout(), notify);
-        let mut daemon = Daemon::new(Box::new(driver), policy, audit);
+        // The planner model is optional: a daemon with no deskpilot.toml still
+        // runs, and `think` then answers that no model is configured.
+        let daemon = match load_planner(&args.config) {
+            Ok(Some(planner)) => Daemon::new(Box::new(driver), policy, audit).with_planner(planner),
+            Ok(None) => Daemon::new(Box::new(driver), policy, audit),
+            Err(e) => {
+                eprintln!(
+                    "config {}: {e:#}; running without a model",
+                    args.config.display()
+                );
+                Daemon::new(Box::new(driver), policy, audit)
+            }
+        };
+        let mut daemon = daemon;
         println!("listening on {}", socket.display());
         #[cfg(unix)]
         cli::serve(listener, &mut daemon);
@@ -123,13 +139,30 @@ mod daemon {
         Ok(rules)
     }
 
+    /// The planner model from the config file, when it exists.
+    ///
+    /// A missing file is `Ok(None)`: no model configured, which is fine
+    /// because the daemon runs and `think` says so. An error means the file
+    /// exists but cannot be loaded or its provider cannot be built.
+    fn load_planner(path: &Path) -> anyhow::Result<Option<Box<dyn models::ModelProvider>>> {
+        if let Err(e) = std::fs::metadata(path) {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                return Ok(None);
+            }
+            return Err(e).with_context(|| format!("config {}", path.display()));
+        }
+        let config = models::DeskPilotConfig::load(path.display().to_string().as_str())?;
+        let planner = models::create_provider(&config.models.planner)?;
+        Ok(Some(planner))
+    }
+
     /// Lowercase `app` with a trailing `.exe` removed.
     fn plain(app: &str) -> String {
         let lower = app.trim().to_lowercase();
         lower.strip_suffix(".exe").unwrap_or(&lower).to_owned()
     }
 
-    fn open_log(path: &PathBuf) -> anyhow::Result<File> {
+    fn open_log(path: &Path) -> anyhow::Result<File> {
         let mut options = OpenOptions::new();
         options.append(true).create(true);
         // On Windows the file takes the permissions of its folder.
@@ -143,6 +176,66 @@ mod daemon {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        /// A unique temp file path that no other test shares.
+        fn temp_config(name: &str) -> std::path::PathBuf {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            std::env::temp_dir().join(format!(
+                "deskpilotd-{name}-{}-{nanos}.toml",
+                std::process::id()
+            ))
+        }
+
+        /// An Ollama provider config that needs no API key or network.
+        fn ollama_config(model: &str) -> models::ProviderConfig {
+            models::ProviderConfig {
+                provider: "ollama".into(),
+                model: model.into(),
+                api_key_env: None,
+                base_url: Some("http://127.0.0.1:9".into()),
+            }
+        }
+
+        #[test]
+        fn load_planner_missing_config_is_none() {
+            let path = temp_config("missing");
+            let _ = std::fs::remove_file(&path);
+            assert!(matches!(load_planner(&path), Ok(None)));
+            assert!(!path.exists());
+        }
+
+        #[test]
+        fn load_planner_malformed_config_is_error() {
+            let path = temp_config("malformed");
+            std::fs::write(&path, "[[[invalid toml").unwrap();
+            let result = load_planner(&path);
+            let _ = std::fs::remove_file(&path);
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn load_planner_local_config_is_some() {
+            let path = temp_config("local");
+            let config = models::DeskPilotConfig {
+                models: models::config::ModelsConfig {
+                    planner: ollama_config("test-model"),
+                    routine: ollama_config("routine-model"),
+                    safety: ollama_config("safety-model"),
+                },
+                voice: models::VoiceConfig::default(),
+                blackout_apps: vec![],
+                audit: "deskpilot-audit.jsonl".into(),
+                timeout_secs: 60,
+            };
+            config.save(&path.to_string_lossy()).unwrap();
+            let result = load_planner(&path);
+            let _ = std::fs::remove_file(&path);
+            let planner = result.unwrap().expect("planner");
+            assert_eq!(planner.name(), "ollama");
+            assert_eq!(planner.model(), "test-model");
+        }
 
         #[test]
         fn high_impact_flag_needs_an_allowed_app_and_a_word() {

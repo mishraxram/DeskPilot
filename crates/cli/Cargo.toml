@@ -28,6 +28,7 @@ driver-windows = { path = "../driver-windows" }
 
 [dev-dependencies]
 driver-mock.workspace = true
+async-trait = "0.1"
 
 [[bin]]
 name = "deskpilot"

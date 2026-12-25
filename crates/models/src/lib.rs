@@ -13,5 +13,7 @@ pub mod voice;
 
 pub use blackout::BlackoutConfig;
 pub use config::DeskPilotConfig;
-pub use provider::{ModelAbilities, ModelProvider, ProviderConfig, create_provider};
+pub use provider::{
+    Message, ModelAbilities, ModelProvider, ProviderConfig, Response, create_provider,
+};
 pub use voice::VoiceConfig;

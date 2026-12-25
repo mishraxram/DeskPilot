@@ -79,6 +79,10 @@ impl ModelProvider for GeminiProvider {
         "gemini"
     }
 
+    fn model(&self) -> &str {
+        &self.config.model
+    }
+
     fn abilities(&self) -> ModelAbilities {
         ModelAbilities {
             images: true,

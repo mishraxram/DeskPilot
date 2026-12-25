@@ -57,6 +57,10 @@ impl ModelProvider for OllamaProvider {
         "ollama"
     }
 
+    fn model(&self) -> &str {
+        &self.config.model
+    }
+
     fn abilities(&self) -> ModelAbilities {
         ModelAbilities {
             images: false,          // Depends on model

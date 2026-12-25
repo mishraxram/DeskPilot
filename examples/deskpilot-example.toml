@@ -1,30 +1,36 @@
 # DeskPilot Example Configuration
-# Copy to deskpilot.toml and customize
+# Copy to deskpilot.toml and customize.
+#
+# `deskpilot doctor --init` writes the default (cloud) config. This example uses
+# local Ollama for all three roles, so it works without API keys when Ollama is
+# running on http://127.0.0.1:11434. Swap the provider/model values for cloud
+# models if you have keys; each role only needs `api_key_env` set to the variable
+# that holds its key.
 
-# Mode: dry-run, review, act
-# - dry-run: shows plans only, no actions
-# - review: asks before each action
-# - act: auto-runs low-risk actions, asks for high-impact
-mode = "review"
-
-# Apps the agent may see and use
-apps = [
-    "mousepad",
-    "thunar",
-    "firefox"
-]
-
-# High-impact rules: raise actions containing these words
-# Format: "app=word"
-high_impact = [
-    "mousepad=Delete",
-    "mousepad=Close",
-    "thunar=Delete",
-    "firefox=Submit"
-]
-
-# Approval timeout in seconds (default: 60)
+# Top-level keys must come before any [table] in TOML.
+blackout_apps = ["1password", "bitwarden", "lastpass"]
+audit = "deskpilot-audit.jsonl"
 timeout_secs = 60
 
-# Audit log location (default: deskpilot-audit.jsonl)
-audit = "deskpilot-audit.jsonl"
+[models.planner]
+provider = "ollama"
+model = "llama3.2"
+api_key_env = ""
+base_url = "http://127.0.0.1:11434"
+
+[models.routine]
+provider = "ollama"
+model = "llama3.2"
+api_key_env = ""
+base_url = "http://127.0.0.1:11434"
+
+[models.safety]
+provider = "ollama"
+model = "llama3.2"
+api_key_env = ""
+base_url = "http://127.0.0.1:11434"
+
+[voice]
+enabled = false
+stt_provider = "whisper-local"
+push_to_talk_key = "Space"
