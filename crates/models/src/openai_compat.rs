@@ -17,7 +17,8 @@ struct OpenAIRequest {
 #[derive(Debug, Serialize, Deserialize)]
 struct OpenAIMessage {
     role: String,
-    content: String,
+    #[serde(default)]
+    content: Option<String>,
 }
 
 /// OpenAI API response.
@@ -94,10 +95,10 @@ impl ModelProvider for OpenAICompatProvider {
                 .iter()
                 .map(|m| OpenAIMessage {
                     role: m.role.clone(),
-                    content: m.content.clone(),
+                    content: Some(m.content.clone()),
                 })
                 .collect(),
-            max_tokens: 4096,
+            max_tokens: 8192,
         };
 
         let response = self
@@ -117,7 +118,7 @@ impl ModelProvider for OpenAICompatProvider {
         let text = response
             .choices
             .first()
-            .map(|c| c.message.content.clone())
+            .and_then(|c| c.message.content.clone())
             .unwrap_or_default();
 
         let tokens_used = response
