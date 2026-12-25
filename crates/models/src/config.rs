@@ -56,11 +56,7 @@ impl Default for DeskPilotConfig {
                 },
             },
             voice: VoiceConfig::default(),
-            blackout_apps: vec![
-                "1password".into(),
-                "bitwarden".into(),
-                "lastpass".into(),
-            ],
+            blackout_apps: vec!["1password".into(), "bitwarden".into(), "lastpass".into()],
             audit: "deskpilot-audit.jsonl".into(),
             timeout_secs: 60,
         }

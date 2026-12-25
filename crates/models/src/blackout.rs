@@ -41,9 +41,9 @@ impl BlackoutConfig {
     /// Check if an app should be blacked out.
     pub fn should_blackout(&self, app_name: &str) -> bool {
         let name_lower = app_name.to_lowercase();
-        self.apps.iter().any(|app| {
-            name_lower.contains(&app.to_lowercase())
-        })
+        self.apps
+            .iter()
+            .any(|app| name_lower.contains(&app.to_lowercase()))
     }
 
     /// Apply blackout to a screenshot region.

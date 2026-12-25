@@ -78,3 +78,22 @@ pub trait ModelProvider: Send + Sync {
     /// Test connectivity (ping the API).
     async fn ping(&self) -> Result<()>;
 }
+
+/// Build a provider from a role's configuration.
+///
+/// Falls back to the OpenAI-compatible adapter for an unknown provider name,
+/// so a typo in `deskpilot.toml` still talks to an OpenAI-shaped API.
+pub fn create_provider(config: &ProviderConfig) -> Result<Box<dyn ModelProvider>> {
+    let provider: Box<dyn ModelProvider> = match config.provider.as_str() {
+        "anthropic" => Box::new(crate::anthropic::AnthropicProvider::new(config.clone())?),
+        "openai" => Box::new(crate::openai_compat::OpenAICompatProvider::new(
+            config.clone(),
+        )?),
+        "gemini" => Box::new(crate::gemini::GeminiProvider::new(config.clone())?),
+        "ollama" => Box::new(crate::ollama::OllamaProvider::new(config.clone())?),
+        _ => Box::new(crate::openai_compat::OpenAICompatProvider::new(
+            config.clone(),
+        )?),
+    };
+    Ok(provider)
+}

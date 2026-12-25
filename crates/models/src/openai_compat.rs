@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response, ToolCall};
+use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response};
 
 /// OpenAI API request.
 #[derive(Debug, Serialize)]
@@ -49,11 +49,9 @@ pub struct OpenAICompatProvider {
 impl OpenAICompatProvider {
     /// Create a new OpenAI-compatible provider.
     pub fn new(config: ProviderConfig) -> Result<Self> {
-        let api_key_env = config
-            .api_key_env
-            .as_deref()
-            .unwrap_or("OPENAI_API_KEY");
-        let api_key = std::env::var(api_key_env).context(format!("Missing API key: {api_key_env}"))?;
+        let api_key_env = config.api_key_env.as_deref().unwrap_or("OPENAI_API_KEY");
+        let api_key =
+            std::env::var(api_key_env).context(format!("Missing API key: {api_key_env}"))?;
 
         let base_url = config
             .base_url
@@ -79,8 +77,8 @@ impl ModelProvider for OpenAICompatProvider {
         ModelAbilities {
             images: true, // GPT-4 Vision
             tool_calls: true,
-            context_tokens: 128_000, // GPT-4
-            cost_per_1k_input: 0.01, // $10 per 1M tokens
+            context_tokens: 128_000,  // GPT-4
+            cost_per_1k_input: 0.01,  // $10 per 1M tokens
             cost_per_1k_output: 0.03, // $30 per 1M tokens
         }
     }

@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response, ToolCall};
+use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response};
 
 /// Anthropic API request.
 #[derive(Debug, Serialize)]
@@ -49,11 +49,9 @@ pub struct AnthropicProvider {
 impl AnthropicProvider {
     /// Create a new Anthropic provider.
     pub fn new(config: ProviderConfig) -> Result<Self> {
-        let api_key_env = config
-            .api_key_env
-            .as_deref()
-            .unwrap_or("ANTHROPIC_API_KEY");
-        let api_key = std::env::var(api_key_env).context(format!("Missing API key: {api_key_env}"))?;
+        let api_key_env = config.api_key_env.as_deref().unwrap_or("ANTHROPIC_API_KEY");
+        let api_key =
+            std::env::var(api_key_env).context(format!("Missing API key: {api_key_env}"))?;
 
         Ok(Self {
             config,
@@ -73,8 +71,8 @@ impl ModelProvider for AnthropicProvider {
         ModelAbilities {
             images: true, // Claude 3 supports images
             tool_calls: true,
-            context_tokens: 200_000, // Claude 3.5 Sonnet
-            cost_per_1k_input: 0.003, // $3 per 1M tokens
+            context_tokens: 200_000,   // Claude 3.5 Sonnet
+            cost_per_1k_input: 0.003,  // $3 per 1M tokens
             cost_per_1k_output: 0.015, // $15 per 1M tokens
         }
     }

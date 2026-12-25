@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response, ToolCall};
+use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response};
 
 /// Gemini API request.
 #[derive(Debug, Serialize)]
@@ -61,11 +61,9 @@ pub struct GeminiProvider {
 impl GeminiProvider {
     /// Create a new Gemini provider.
     pub fn new(config: ProviderConfig) -> Result<Self> {
-        let api_key_env = config
-            .api_key_env
-            .as_deref()
-            .unwrap_or("GEMINI_API_KEY");
-        let api_key = std::env::var(api_key_env).context(format!("Missing API key: {api_key_env}"))?;
+        let api_key_env = config.api_key_env.as_deref().unwrap_or("GEMINI_API_KEY");
+        let api_key =
+            std::env::var(api_key_env).context(format!("Missing API key: {api_key_env}"))?;
 
         Ok(Self {
             config,
@@ -85,8 +83,8 @@ impl ModelProvider for GeminiProvider {
         ModelAbilities {
             images: true,
             tool_calls: true,
-            context_tokens: 1_000_000, // Gemini Pro
-            cost_per_1k_input: 0.0005, // $0.50 per 1M tokens
+            context_tokens: 1_000_000,  // Gemini Pro
+            cost_per_1k_input: 0.0005,  // $0.50 per 1M tokens
             cost_per_1k_output: 0.0015, // $1.50 per 1M tokens
         }
     }
@@ -99,7 +97,12 @@ impl ModelProvider for GeminiProvider {
                     parts: vec![GeminiPart {
                         text: m.content.clone(),
                     }],
-                    role: if m.role == "assistant" { "model" } else { "user" }.into(),
+                    role: if m.role == "assistant" {
+                        "model"
+                    } else {
+                        "user"
+                    }
+                    .into(),
                 })
                 .collect(),
         };

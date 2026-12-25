@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response, ToolCall};
+use crate::provider::{Message, ModelAbilities, ModelProvider, ProviderConfig, Response};
 
 /// Ollama API request.
 #[derive(Debug, Serialize)]
@@ -59,9 +59,9 @@ impl ModelProvider for OllamaProvider {
 
     fn abilities(&self) -> ModelAbilities {
         ModelAbilities {
-            images: false, // Depends on model
-            tool_calls: false, // Depends on model
-            context_tokens: 8_192, // Typical for llama models
+            images: false,          // Depends on model
+            tool_calls: false,      // Depends on model
+            context_tokens: 8_192,  // Typical for llama models
             cost_per_1k_input: 0.0, // Free (local)
             cost_per_1k_output: 0.0,
         }

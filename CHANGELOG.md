@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Phase 2: Model Integration + Voice
+
+**Models crate (`crates/models`)**
+- `ModelProvider` trait: async `complete()` and `ping()`, `Send + Sync`
+- Four adapters: Anthropic (Claude 3.5/3), OpenAI-compatible (OpenAI, DeepSeek,
+  OpenRouter, Groq, LM Studio, vLLM), Gemini, Ollama (local, free)
+- `create_provider()` factory: builds a provider from a `ProviderConfig`;
+  unknown provider names fall back to the OpenAI-compatible adapter
+- `SpeechToText` trait with `WhisperLocal` (whisper-rs placeholder) and
+  `OpenAIWhisper` (real multipart POST to the OpenAI transcriptions endpoint)
+- `create_stt()` factory for voice providers by config name
+- `DeskPilotConfig`: `deskpilot.toml` load/save/create-default; planner,
+  routine and safety model roles; voice settings; blackout apps; audit path
+- `BlackoutConfig` for sensitive apps (default: 1Password, Bitwarden,
+  LastPass, Keeper, Dashlane) with Solid/Blur/Pixelate styles
+
+**Doctor command**
+- `deskpilot doctor` machine report (unchanged): session, X server, AT-SPI,
+  notifications, daemon, text or `--json`
+- `deskpilot doctor --ping`: pings each configured role's model for real and
+  reports voice configuration; a failing model is a warning, not a blocker
+- `deskpilot doctor --init`: writes a default `deskpilot.toml`; refuses to
+  overwrite an existing file
+
+### Fixed
+- `cli` now depends on `models`; the WIP doctor rewrite compiled against a
+  crate it did not declare
+- `deskpilot doctor --init` ran after the report's exit-code check, so a
+  blocked machine never got its config file; it now runs first
+
+### Tested
+- 39 test suites green; clippy `-D warnings` clean; `cargo fmt` clean
+- `deskpilot doctor --init` smoke-tested: writes config, re-run refuses
+
 ## [v0.1.0] - 2026-12-23
 
 ### Added - Phase 1: MCP "Hands"

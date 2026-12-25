@@ -3,6 +3,7 @@
 //! [`report`] only judges [`Facts`], so tests need no desktop. [`probe`] only
 //! looks: it sends no input, watches nothing and shows nothing.
 
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 /// What was found on this machine. `None` means "not checked here".
@@ -314,3 +315,155 @@ fn probe_desktop(facts: &mut Facts) {
 
 #[cfg(not(any(unix, windows)))]
 fn probe_desktop(_: &mut Facts) {}
+
+/// Extra checks the machine report does not cover: the configured models and
+/// voice input. Run after [`report`] when `deskpilot doctor --ping` or
+/// `--init` is asked.
+///
+/// A failing model is a warning, not a blocker: the daemon still runs in Dry
+/// Run with no model, so these checks never change the exit code alone.
+pub async fn run_model_checks(ping: bool, init: bool) -> Result<()> {
+    if init {
+        return init_config();
+    }
+    if !ping {
+        return Ok(());
+    }
+    let config = load_or_default_config();
+    check_models(&config).await?;
+    check_voice(&config)
+}
+
+/// Load `deskpilot.toml` from the working directory, or the defaults when absent.
+fn load_or_default_config() -> models::DeskPilotConfig {
+    models::DeskPilotConfig::load("deskpilot.toml").unwrap_or_default()
+}
+
+/// Write a default `deskpilot.toml` for the user to edit.
+fn init_config() -> Result<()> {
+    let path = "deskpilot.toml";
+    if std::path::Path::new(path).exists() {
+        anyhow::bail!("{path} already exists; edit it instead of re-initialising");
+    }
+    models::DeskPilotConfig::create_default(path)?;
+    println!("config written to {path}");
+    println!("edit models, voice and blackout apps, then run 'deskpilot doctor --ping'");
+    Ok(())
+}
+
+/// Print each configured role, then ping its provider for real.
+async fn check_models(config: &models::DeskPilotConfig) -> Result<()> {
+    println!();
+    println!("models:");
+    if std::path::Path::new("deskpilot.toml").exists() {
+        println!("  config loaded (deskpilot.toml)");
+    } else {
+        println!("  no config file; using defaults");
+        println!("  run 'deskpilot doctor --init' to write one");
+    }
+    let roles = [
+        ("planner", &config.models.planner),
+        ("routine", &config.models.routine),
+        ("safety", &config.models.safety),
+    ];
+    let mut ok = true;
+    for (role, provider_config) in roles {
+        println!(
+            "  {role}: {} ({})",
+            provider_config.model, provider_config.provider
+        );
+        match ping_role(role, provider_config).await {
+            Ok(()) => println!("    ok: reachable"),
+            Err(error) => {
+                ok = false;
+                println!("    warn: unreachable: {error:#}");
+            }
+        }
+    }
+    if !ok {
+        println!("  some models unreachable; check API keys and network");
+    }
+    Ok(())
+}
+
+/// Build one role's provider and ping it.
+async fn ping_role(role: &str, config: &models::ProviderConfig) -> Result<()> {
+    let provider =
+        models::create_provider(config).with_context(|| format!("{role} provider setup"))?;
+    provider
+        .ping()
+        .await
+        .with_context(|| format!("{role} model ping"))
+}
+
+/// Report whether voice input is configured, without sending audio anywhere.
+fn check_voice(config: &models::DeskPilotConfig) -> Result<()> {
+    println!();
+    println!("voice:");
+    if config.voice.enabled {
+        println!("  enabled ({})", config.voice.stt_provider);
+        println!("  push-to-talk: {}", config.voice.push_to_talk_key);
+    } else {
+        println!("  disabled; enable in deskpilot.toml for voice input");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wayland_wins_over_display() {
+        let facts = Facts {
+            os: "linux".into(),
+            display: true,
+            wayland_display: true,
+            ..Facts::default()
+        };
+        let report = report(&facts);
+        assert_eq!(report.session, "wayland");
+        assert!(!report.ready());
+    }
+
+    #[test]
+    fn x11_without_display_is_a_blocker() {
+        let facts = Facts {
+            os: "linux".into(),
+            session_type: Some("x11".into()),
+            ..Facts::default()
+        };
+        let report = report(&facts);
+        assert!(!report.ready());
+        assert!(report.checks.iter().any(|c| c.status == Status::Blocker));
+    }
+
+    #[test]
+    fn a_clean_x11_machine_is_ready() {
+        let facts = Facts {
+            os: "linux".into(),
+            session_type: Some("x11".into()),
+            display: true,
+            x11: Some(Ok(true)),
+            a11y: Some(Ok(())),
+            notifications: Some(Ok(true)),
+            daemon: Some(true),
+            ..Facts::default()
+        };
+        let report = report(&facts);
+        assert!(report.ready());
+        assert_eq!(report.session, "x11");
+        // The JSON must stay parseable for scripts.
+        assert!(report.json()["ready"].as_bool().unwrap());
+    }
+
+    #[test]
+    fn an_unknown_os_is_a_blocker() {
+        let facts = Facts {
+            os: "macos".into(),
+            ..Facts::default()
+        };
+        let report = report(&facts);
+        assert!(!report.ready());
+    }
+}
