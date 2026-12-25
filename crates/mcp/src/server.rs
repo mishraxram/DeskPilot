@@ -80,6 +80,7 @@ fn forward(
     BufReader::new(stream).read_line(&mut reply)?;
     Ok(match serde_json::from_str(&reply)? {
         Response::Error { message } => Err(message),
+        Response::AllowedApps { apps } => Ok(apps.join(", ")),
         _ => Ok(reply),
     })
 }
@@ -165,6 +166,10 @@ struct Think {
     prompt: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct AllowedApps {}
+
 #[tool_router(server_handler)]
 impl Bridge {
     #[tool(
@@ -228,5 +233,15 @@ impl Bridge {
     )]
     async fn think(&self, Parameters(p): Parameters<Think>) -> Result<String, String> {
         self.call(Request::Think { prompt: p.prompt }).await
+    }
+
+    #[tool(
+        description = "List the application names this daemon is allowed to observe and control. Read-only."
+    )]
+    async fn list_allowed_apps(
+        &self,
+        Parameters(_p): Parameters<AllowedApps>,
+    ) -> Result<String, String> {
+        self.call(Request::AllowedApps).await
     }
 }

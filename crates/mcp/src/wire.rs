@@ -61,6 +61,8 @@ pub enum Request {
         /// What the screen should show afterwards.
         expect: Expect,
     },
+    /// List the application names this daemon is allowed to touch.
+    AllowedApps,
     /// Ask the daemon's configured model a question. No action is proposed
     /// and nothing on screen changes.
     Think {
@@ -114,6 +116,11 @@ pub struct Item {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "reply", rename_all = "snake_case")]
 pub enum Response {
+    /// The allowed application names.
+    AllowedApps {
+        /// Application names, as the daemon sees them.
+        apps: Vec<String>,
+    },
     /// The window that was read.
     Screen {
         /// Name this observation in the next action.

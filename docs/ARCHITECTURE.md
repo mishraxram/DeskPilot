@@ -169,8 +169,9 @@ After each action the verifier observes again and checks the expectation. A fail
 | `type_text` | observation id, element id, text, expectation (optional) | verdict |
 | `press_key` | observation id, key, ctrl/alt/shift (optional), expectation | verdict |
 | `think` | `prompt` | model text, provider, model, tokens and cost; no action, no screen change, prompt not logged |
+| `list_allowed_apps` | (none) | allowed application names; read-only, no screen read |
 
-`think` uses the planner role from `deskpilot.toml` (or `deskpilotd --config`); the daemon reads and deserializes the full config file and builds only the planner provider, and a missing config means no model. Without a usable model, or when provider setup fails (such as a missing API key), it returns an error telling the user to check `[models.planner]` and its settings (API key if required) and run `deskpilot doctor --ping`. The audit log records an event `think` with provider, model, tokens used and cost, never the prompt. `think` is refused after an Esc-Esc stop.
+`think` uses the planner role from `deskpilot.toml` (or `deskpilotd --config`); the daemon reads and deserializes the full config file and builds only the planner provider, and a missing config means no model. Without a usable model, or when provider setup fails (such as a missing API key), it returns an error telling the user to check `[models.planner]` and its settings (API key if required) and run `deskpilot doctor --ping`. The audit log records an event `think` with provider, model, tokens used and cost, never the prompt. `think` is refused after an Esc-Esc stop. `list_allowed_apps` returns the daemon's allowlist without reading the screen and is refused after an Esc-Esc stop.
 
 Built on Linux (`crates/mcp`, `deskpilot mcp`); it holds no policy and forwards one request per socket connection. It does nothing without a running `deskpilotd`.
 

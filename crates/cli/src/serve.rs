@@ -56,6 +56,7 @@ impl<W: Write> Daemon<W> {
             Request::Observe { app } => self.observe(app),
             Request::SwitchWindow { app } => self.switch(app),
             Request::Think { prompt } => self.think(prompt),
+            Request::AllowedApps => self.allowed_apps(),
             other => self.act(other),
         };
         answer.unwrap_or_else(|message| Response::Error { message })
@@ -117,6 +118,16 @@ impl<W: Write> Daemon<W> {
             text: response.text,
             tokens_used: response.tokens_used,
             cost_usd: response.cost_usd,
+        })
+    }
+
+    /// The allowed application names, read-only. No screen is read.
+    fn allowed_apps(&self) -> Result<Response, String> {
+        if self.policy.is_stopped() {
+            return Err(Reject::Stopped.to_string());
+        }
+        Ok(Response::AllowedApps {
+            apps: self.policy.scope().apps.clone(),
         })
     }
 
@@ -268,6 +279,9 @@ fn item(element: &Element) -> Item {
 
 fn propose(seen: &Observation, request: Request) -> Result<Proposal, String> {
     let (observation_id, element_id, kind, expect) = match request {
+        Request::AllowedApps => {
+            return Err("allowed_apps is read-only and not an action".to_owned());
+        }
         Request::Observe { .. } | Request::SwitchWindow { .. } | Request::Think { .. } => {
             return Err("not an action".into());
         }

@@ -160,6 +160,7 @@ Measured in dedicated test VMs only (see [`docs/benchmarks.md`](docs/benchmarks.
 | `type_text` | `observation_id`, `element_id`, `text`, `expect?` | Replaces text in a field; defaults to expecting `TargetValue(text)` |
 | `press_key` | `observation_id`, `key`, `ctrl?`, `alt?`, `shift?`, `expect` | Presses a key in the focused element |
 | `think` | `prompt` | Asks the daemon's configured planner model; no action and no screen change. The prompt is not logged; the audit event records provider, model, token count and cost. |
+| `list_allowed_apps` | (none) | Lists the application names this daemon is allowed to observe and control; read-only, no screen read. |
 
 There is intentionally **no** tool to approve actions, change mode or app scope, run shell commands, or capture raw screenshots.
 

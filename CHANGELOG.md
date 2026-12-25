@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and returns the model's text with provider, model, tokens used and cost; no
   action is proposed and nothing on screen changes; refused after an Esc-Esc
   stop
+- MCP `list_allowed_apps` tool: returns the daemon's allowlist without reading
+  the screen; refused after an Esc-Esc stop
 - Audit event `think` records provider, model, token count and cost; the
   prompt is never logged
 - `deskpilotd --config <PATH>` (default `deskpilot.toml`) reads and
