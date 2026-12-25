@@ -1,4 +1,4 @@
-//! The MCP server: four tools, each forwarded to the daemon's socket.
+//! The MCP server: six tools, each forwarded to the daemon's socket.
 //!
 //! It holds no policy and no driver. The daemon decides what runs.
 
@@ -80,6 +80,12 @@ fn forward(
     BufReader::new(stream).read_line(&mut reply)?;
     Ok(match serde_json::from_str(&reply)? {
         Response::Error { message } => Err(message),
+        Response::AllowedApps { apps } => Ok(apps.join(", ")),
+        Response::Run {
+            status,
+            summary,
+            transcript,
+        } => Ok(format!("{status}: {summary}\n\n{transcript}")),
         _ => Ok(reply),
     })
 }
@@ -103,6 +109,13 @@ impl Bridge {
 #[derive(Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 struct Observe {
+    /// Application name, such as `mousepad`.
+    app: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct SwitchWindow {
     /// Application name, such as `mousepad`.
     app: String,
 }
@@ -151,6 +164,27 @@ struct PressKey {
     expect: Expect,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct Think {
+    /// The question or instruction for the model. No action is taken.
+    prompt: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct Run {
+    /// What the agent should accomplish, in one sentence.
+    goal: String,
+    /// Maximum number of actions; defaults to 20.
+    #[serde(default)]
+    max_steps: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+struct AllowedApps {}
+
 #[tool_router(server_handler)]
 impl Bridge {
     #[tool(
@@ -158,6 +192,16 @@ impl Bridge {
     )]
     async fn observe(&self, Parameters(p): Parameters<Observe>) -> Result<String, String> {
         self.call(Request::Observe { app: p.app }).await
+    }
+
+    #[tool(
+        description = "Bring an allowed app's window to the front and read it fresh. The user may be asked to approve first."
+    )]
+    async fn switch_window(
+        &self,
+        Parameters(p): Parameters<SwitchWindow>,
+    ) -> Result<String, String> {
+        self.call(Request::SwitchWindow { app: p.app }).await
     }
 
     #[tool(description = "Click an element. The user may be asked to approve first.")]
@@ -197,5 +241,34 @@ impl Bridge {
             expect: p.expect,
         })
         .await
+    }
+
+    #[tool(
+        description = "Ask the daemon's configured model a question. No action is taken and nothing on screen changes. The answer is the model's text, with tokens and cost."
+    )]
+    async fn think(&self, Parameters(p): Parameters<Think>) -> Result<String, String> {
+        self.call(Request::Think { prompt: p.prompt }).await
+    }
+
+    #[tool(
+        description = "Run an autonomous loop: read the screen, ask the planner for one JSON action, policy-check it, execute and verify, and repeat up to max_steps. The user may be asked to approve. Returns a readable transcript; refuses after Esc Esc."
+    )]
+    async fn run(&self, Parameters(p): Parameters<Run>) -> Result<String, String> {
+        let max_steps = p.max_steps.unwrap_or(20) as usize;
+        self.call(Request::Run {
+            goal: p.goal,
+            max_steps,
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List the application names this daemon is allowed to observe and control. Read-only."
+    )]
+    async fn list_allowed_apps(
+        &self,
+        Parameters(_p): Parameters<AllowedApps>,
+    ) -> Result<String, String> {
+        self.call(Request::AllowedApps).await
     }
 }

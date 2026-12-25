@@ -1,7 +1,7 @@
 //! Pure rules that turn AT-SPI facts into contract elements.
 
 use atspi::{Role as AtRole, State, StateSet};
-use contract::{Rect, Role};
+use contract::{PathStep, Rect, Role};
 
 /// The contract role of a node, or None when the node is not something to show.
 pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
@@ -24,9 +24,11 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
         | AtRole::Notification
         | AtRole::InfoBar => Role::Text,
         AtRole::Link => Role::Link,
-        AtRole::Menu | AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => {
-            Role::MenuItem
-        }
+        // A menu opens a submenu; menu items perform an action.
+        AtRole::Menu => Role::Submenu,
+        AtRole::MenuItem | AtRole::CheckMenuItem | AtRole::RadioMenuItem => Role::MenuItem,
+        // A tree item that can open holds children; the rest perform an action.
+        AtRole::TreeItem if states.contains(State::Expandable) => Role::TreeBranch,
         AtRole::TreeItem => Role::TreeItem,
         AtRole::PageTab => Role::Tab,
         AtRole::CheckBox | AtRole::RadioButton => Role::CheckBox,
@@ -38,7 +40,11 @@ pub(crate) fn role(role: AtRole, states: StateSet) -> Option<Role> {
 
 /// False for an entry that has no name to pick it by: an empty cell, menu slot or text run.
 pub(crate) fn keep(role: Role, name: &str) -> bool {
-    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
+    !(name.is_empty()
+        && matches!(
+            role,
+            Role::Unknown | Role::MenuItem | Role::Submenu | Role::Text
+        ))
 }
 
 /// What may be read under a node: nothing at all when the node is secret.
@@ -50,9 +56,14 @@ pub(crate) fn inside<T>(secret: bool, children: Vec<T>) -> Vec<T> {
 }
 
 /// True when nothing under the node may be read: a password field, or a node named
-/// like a secret. A window or page title names no field, so `titled` nodes stay open.
-pub(crate) fn hides(role: AtRole, titled: bool, name: &str) -> bool {
-    let titled = titled || matches!(role, AtRole::DocumentWeb | AtRole::DocumentFrame);
+/// like a secret. A window or top-level page title names no field, so `titled` nodes
+/// stay open. Nested documents (iframes) stay strict. `ancestors` excludes this node.
+pub(crate) fn hides(role: AtRole, ancestors: &[PathStep], name: &str) -> bool {
+    let is_doc = matches!(role, AtRole::DocumentWeb | AtRole::DocumentFrame);
+    let in_doc = ancestors
+        .iter()
+        .any(|s| s.role == AtRole::DocumentWeb.name() || s.role == AtRole::DocumentFrame.name());
+    let titled = ancestors.is_empty() || (is_doc && !in_doc);
     role == AtRole::PasswordText || (!titled && is_secret(role, name))
 }
 
@@ -87,11 +98,17 @@ mod tests {
 
     #[test]
     fn a_secret_group_hides_what_is_inside() {
-        assert!(hides(AtRole::Panel, false, "Password"));
-        assert!(hides(AtRole::PasswordText, false, ""));
-        assert!(!hides(AtRole::Panel, false, "Search"));
-        assert!(!hides(AtRole::Frame, true, "Reset your password"));
-        assert!(!hides(AtRole::DocumentWeb, false, "Reset your password"));
+        let doc = [PathStep {
+            role: AtRole::DocumentWeb.name().into(),
+            name: String::new(),
+            index: 0,
+        }];
+        assert!(hides(AtRole::Panel, &doc, "Password"));
+        assert!(hides(AtRole::DocumentWeb, &doc, "Password"));
+        assert!(hides(AtRole::PasswordText, &[], ""));
+        assert!(!hides(AtRole::Panel, &doc, "Search"));
+        assert!(!hides(AtRole::Frame, &[], "Reset your password"));
+        assert!(!hides(AtRole::DocumentWeb, &[], "Reset your password"));
     }
 
     #[test]
@@ -137,8 +154,24 @@ mod tests {
     }
 
     #[test]
-    fn menu_bar_entries_are_menu_items() {
-        assert_eq!(role(AtRole::Menu, showing()), Some(Role::MenuItem));
+    fn menu_bar_entries_open_submenus() {
+        assert_eq!(role(AtRole::Menu, showing()), Some(Role::Submenu));
+        for leaf in [
+            AtRole::MenuItem,
+            AtRole::CheckMenuItem,
+            AtRole::RadioMenuItem,
+        ] {
+            assert_eq!(role(leaf, showing()), Some(Role::MenuItem));
+        }
+    }
+
+    #[test]
+    fn tree_items_that_can_expand_are_branches() {
+        assert_eq!(role(AtRole::TreeItem, showing()), Some(Role::TreeItem));
+        let branch = showing() | StateSet::new(State::Expandable);
+        assert_eq!(role(AtRole::TreeItem, branch), Some(Role::TreeBranch));
+        assert!(!keep(Role::Submenu, ""));
+        assert!(keep(Role::Submenu, "Edit"));
     }
 
     #[test]

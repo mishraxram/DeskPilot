@@ -1,0 +1,36 @@
+# DeskPilot Example Configuration
+# Copy to deskpilot.toml and customize.
+#
+# `deskpilot doctor --init` writes the default (cloud) config. This example uses
+# local Ollama for all three roles, so it works without API keys when Ollama is
+# running on http://127.0.0.1:11434. Swap the provider/model values for cloud
+# models if you have keys; each role only needs `api_key_env` set to the variable
+# that holds its key.
+
+# Top-level keys must come before any [table] in TOML.
+blackout_apps = ["1password", "bitwarden", "lastpass"]
+audit = "deskpilot-audit.jsonl"
+timeout_secs = 60
+
+[models.planner]
+provider = "ollama"
+model = "llama3.2"
+api_key_env = ""
+base_url = "http://127.0.0.1:11434"
+
+[models.routine]
+provider = "ollama"
+model = "llama3.2"
+api_key_env = ""
+base_url = "http://127.0.0.1:11434"
+
+[models.safety]
+provider = "ollama"
+model = "llama3.2"
+api_key_env = ""
+base_url = "http://127.0.0.1:11434"
+
+[voice]
+enabled = false
+stt_provider = "whisper-local"
+push_to_talk_key = "Space"

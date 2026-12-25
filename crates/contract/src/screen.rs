@@ -1,5 +1,7 @@
 //! What a driver sees on screen.
 
+use crate::deny;
+
 /// Id of one element; valid only inside one observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ElementId(pub u32);
@@ -30,10 +32,14 @@ pub enum Role {
     TextField,
     /// Hyperlink.
     Link,
-    /// Menu entry.
+    /// Menu entry that performs an action.
     MenuItem,
-    /// Tree entry.
+    /// Menu entry that opens a submenu.
+    Submenu,
+    /// Tree entry that performs an action.
     TreeItem,
+    /// Tree entry that opens or closes its children.
+    TreeBranch,
     /// Tab header.
     Tab,
     /// Check box.
@@ -130,10 +136,12 @@ const NEVER: [&str; 14] = [
 ];
 
 impl AppScope {
-    /// True when `app` is on the allowlist.
+    /// True when `app` is on the allowlist and not refused: terminals,
+    /// DeskPilot's own windows, system settings, password managers, banking
+    /// apps and security tools are refused even when listed.
     pub fn allows(&self, app: &str) -> bool {
         let name = app.strip_suffix(".exe").unwrap_or(app);
-        !(NEVER.contains(&name) || name.starts_with("deskpilot"))
+        !(NEVER.contains(&name) || name.starts_with("deskpilot") || deny::denied(app))
             && self.apps.iter().any(|allowed| allowed == app)
     }
 }

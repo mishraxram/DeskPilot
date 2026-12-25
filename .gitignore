@@ -20,3 +20,5 @@ deskpilot-audit.jsonl
 # OS metadata
 .DS_Store
 Thumbs.db
+.openrouter-pkce
+.opencode/

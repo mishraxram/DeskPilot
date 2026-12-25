@@ -26,6 +26,12 @@ enum Command {
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
+        /// Ping each configured model and test voice input.
+        #[arg(long)]
+        ping: bool,
+        /// Write a default deskpilot.toml and exit.
+        #[arg(long)]
+        init: bool,
     },
 }
 
@@ -41,7 +47,16 @@ fn main() -> anyhow::Result<()> {
             let trust = |_: &std::os::unix::net::UnixStream| Ok(());
             Ok(mcp::serve_stdio(socket, trust)?)
         }
-        Command::Doctor { json } => {
+        Command::Doctor { json, ping, init } => {
+            // The machine report is sync; the model pings are async, so this
+            // command owns a small runtime.
+            let runtime = tokio::runtime::Runtime::new()?;
+            // --init writes a config and is useful even on a machine the report
+            // blocks, so it runs before the report decides the exit code.
+            if init {
+                runtime.block_on(cli::doctor::run_model_checks(ping, init))?;
+                return Ok(());
+            }
             let report = cli::doctor::report(&cli::doctor::probe());
             if json {
                 println!("{}", report.json());
@@ -51,6 +66,9 @@ fn main() -> anyhow::Result<()> {
             if !report.ready() {
                 std::process::exit(1);
             }
+            // Model checks are additive: a failing model is a warning, not a
+            // blocked machine, so it does not override the report's exit code.
+            runtime.block_on(cli::doctor::run_model_checks(ping, init))?;
             Ok(())
         }
     }

@@ -16,7 +16,7 @@ use std::collections::HashSet;
 use atspi::{AccessibilityConnection, ObjectRefOwned};
 use contract::{ActionId, AppScope, Observation, ObservationId, Reject};
 use futures_lite::future::block_on;
-use policy::{ApprovedAction, Driver, DriverError, Safety};
+use policy::{ApprovedAction, ApprovedSwitch, Driver, DriverError, Safety};
 
 /// The driver for one X11 desktop session.
 pub struct X11Driver {
@@ -64,6 +64,25 @@ impl Driver for X11Driver {
         };
         self.last = Some((observation.clone(), nodes));
         Ok(observation)
+    }
+
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        if !self.spent.insert(approved.action_id()) {
+            return Err(Reject::Duplicate.into());
+        }
+        approved.check_interrupt()?;
+        let target = self.x11.window_for_app(approved.app())?;
+        approved.check_interrupt()?;
+        self.x11.activate(target.handle)?;
+        let scope = AppScope {
+            apps: vec![approved.app().to_owned()],
+        };
+        let seen = self.observe(&scope)?;
+        if seen.window.handle != target.handle || seen.window.pid != target.pid {
+            return Err(Reject::WindowChanged.into());
+        }
+        approved.check_interrupt()?;
+        Ok(seen)
     }
 
     fn act(&mut self, action: &ApprovedAction) -> Result<(), DriverError> {

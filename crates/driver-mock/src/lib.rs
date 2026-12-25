@@ -6,7 +6,7 @@ use contract::{
     ActionId, ActionKind, AppScope, Element, Observation, ObservationId, Reject, WindowId,
     check_target,
 };
-use policy::{ApprovedAction, Driver, DriverError};
+use policy::{ApprovedAction, ApprovedSwitch, Driver, DriverError};
 
 /// Driver over a made-up window that tests can change at any time.
 pub struct MockDriver {
@@ -14,6 +14,8 @@ pub struct MockDriver {
     pub window: WindowId,
     /// The controls on screen right now.
     pub elements: Vec<Element>,
+    /// Other open windows, each with its controls.
+    pub windows: Vec<(WindowId, Vec<Element>)>,
     /// Elements that appear after a click.
     pub on_click: Vec<Element>,
     /// Every action that was performed.
@@ -29,6 +31,7 @@ impl MockDriver {
         Self {
             window,
             elements,
+            windows: Vec::new(),
             on_click: Vec::new(),
             performed: Vec::new(),
             last: None,
@@ -40,7 +43,7 @@ impl MockDriver {
 
 impl Driver for MockDriver {
     fn observe(&mut self, scope: &AppScope) -> Result<Observation, DriverError> {
-        if !scope.allows(&self.window.app) {
+        if !scope.allows(&self.window.app) || self.window.pid == std::process::id() {
             return Err(Reject::OutOfScope.into());
         }
         self.observations += 1;
@@ -56,6 +59,40 @@ impl Driver for MockDriver {
         };
         self.last = Some(observation.clone());
         Ok(observation)
+    }
+
+    fn switch_window(&mut self, approved: &ApprovedSwitch) -> Result<Observation, DriverError> {
+        if !self.seen_ids.insert(approved.action_id()) {
+            return Err(Reject::Duplicate.into());
+        }
+        approved.check_interrupt()?;
+        let own = std::process::id();
+        let app = approved.app();
+        let mut own_match = self.window.app == app && self.window.pid == own;
+        own_match |= self
+            .windows
+            .iter()
+            .any(|(window, _)| window.app == app && window.pid == own);
+        if own_match {
+            return Err(Reject::OutOfScope.into());
+        }
+        if self.window.app != app {
+            let at = self
+                .windows
+                .iter()
+                .position(|(window, _)| window.app == app)
+                .ok_or_else(|| DriverError::Os(format!("no window found for app {app:?}")))?;
+            let (window, elements) = self.windows.swap_remove(at);
+            let old_window = std::mem::replace(&mut self.window, window);
+            let old_elements = std::mem::replace(&mut self.elements, elements);
+            self.windows.push((old_window, old_elements));
+        }
+        let scope = AppScope {
+            apps: vec![app.to_owned()],
+        };
+        let seen = self.observe(&scope)?;
+        approved.check_interrupt()?;
+        Ok(seen)
     }
 
     fn act(&mut self, approved: &ApprovedAction) -> Result<(), DriverError> {

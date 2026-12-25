@@ -4,6 +4,7 @@ use contract::{Action, ActionKind, Observation, Reject, Role, check_target};
 use policy::{ApprovedAction, DriverError};
 use uiautomation::UIElement;
 use uiautomation::patterns::{UIInvokePattern, UISelectionItemPattern, UITogglePattern};
+use uiautomation::types::Point;
 
 use crate::driver::WindowsDriver;
 use crate::{input, os, walk, window};
@@ -31,7 +32,9 @@ pub(crate) fn perform(
     // Whatever happens next, this observation is used up.
     driver.last = None;
     match &action.kind {
-        ActionKind::Click => click(&node, action.target.role),
+        ActionKind::Click => click(&*driver, &node, action.target.role, || {
+            approved.check_interrupt()
+        }),
         ActionKind::TypeText(text) => {
             accepted(walk::editable_value(&node).is_some_and(|value| value.set_value(text).is_ok()))
         }
@@ -80,21 +83,80 @@ fn find(
 
 /// Uses the control's own "do it" call; no pointer is moved.
 // shortcut: Invoke may not return while the click's own modal dialog is open.
-fn click(node: &UIElement, role: Role) -> Result<(), DriverError> {
+fn click(
+    driver: &WindowsDriver,
+    node: &UIElement,
+    role: Role,
+    check: impl Fn() -> Result<(), Reject>,
+) -> Result<(), DriverError> {
     // A text field's "activate" can send. Only focus it.
     if role == Role::TextField {
+        check().map_err(DriverError::from)?;
         return node.set_focus().map_err(os);
     }
     if let Ok(button) = node.get_pattern::<UIInvokePattern>() {
+        check().map_err(DriverError::from)?;
         return button.invoke().map_err(os);
     }
     if let Ok(toggle) = node.get_pattern::<UITogglePattern>() {
+        check().map_err(DriverError::from)?;
         return toggle.toggle().map_err(os);
     }
     if let Ok(item) = node.get_pattern::<UISelectionItemPattern>() {
+        check().map_err(DriverError::from)?;
         return item.select().map_err(os);
     }
-    Err(DriverError::Os("the element cannot be clicked".to_owned()))
+    // No click pattern: use the pointer, but only after UIA confirms the
+    // point is over the target or one of its descendants.
+    pointer_fallback(driver, node, check)
+}
+
+/// Pointer fallback for controls without Invoke/Toggle/SelectionItem.
+///
+/// Reads the element's fresh box, asks UIA for the element at the point, and
+/// walks up to the target so a sibling overlay is not clicked. Then moves the
+/// pointer, clicks, and puts it back. A point that is not over the target is
+/// refused rather than clicked blind.
+fn pointer_fallback(
+    driver: &WindowsDriver,
+    node: &UIElement,
+    check: impl Fn() -> Result<(), Reject>,
+) -> Result<(), DriverError> {
+    let rect = node.get_bounding_rectangle().map_err(os)?;
+    let Some((x, y)) = crate::coords::click_point(
+        rect.get_left(),
+        rect.get_top(),
+        rect.get_right(),
+        rect.get_bottom(),
+    ) else {
+        return Err(DriverError::Os(
+            "the element has no clickable box".to_owned(),
+        ));
+    };
+    let target = node.get_runtime_id().map_err(os)?;
+    let walker = driver.ui.get_control_view_walker().map_err(os)?;
+    let at = driver.ui.element_from_point(Point::new(x, y)).map_err(os)?;
+    let mut current = at;
+    let mut over_target = false;
+    for _ in 0..200 {
+        if current.get_runtime_id().map_err(os)? == target {
+            over_target = true;
+            break;
+        }
+        let parent = walker.get_parent(&current).map_err(os)?;
+        let parent_id = parent.get_runtime_id().map_err(os)?;
+        let current_id = current.get_runtime_id().map_err(os)?;
+        if parent_id == current_id {
+            break;
+        }
+        current = parent;
+    }
+    if !over_target {
+        return Err(DriverError::Os(
+            "the point is not over the target".to_owned(),
+        ));
+    }
+    input::click_at(x, y, check)
 }
 
 fn accepted(done: bool) -> Result<(), DriverError> {

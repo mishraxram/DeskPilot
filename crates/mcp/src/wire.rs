@@ -17,6 +17,11 @@ pub enum Request {
         /// Application name, such as `mousepad`.
         app: String,
     },
+    /// Bring an allowed app's window to the front and read it fresh.
+    SwitchWindow {
+        /// Application name, such as `mousepad`.
+        app: String,
+    },
     /// Click an element of the last observation.
     ClickElement {
         /// Observation the element id came from.
@@ -55,6 +60,22 @@ pub enum Request {
         shift: bool,
         /// What the screen should show afterwards.
         expect: Expect,
+    },
+    /// List the application names this daemon is allowed to touch.
+    AllowedApps,
+    /// Ask the daemon's configured model a question. No action is proposed
+    /// and nothing on screen changes.
+    Think {
+        /// The question or instruction for the model.
+        prompt: String,
+    },
+    /// Run the autonomous loop: read the screen, ask the planner for one
+    /// JSON action, policy-check it, execute and verify, and repeat.
+    Run {
+        /// What the agent should accomplish.
+        goal: String,
+        /// Maximum number of actions; 0 means the default of 20.
+        max_steps: usize,
     },
 }
 
@@ -103,6 +124,11 @@ pub struct Item {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "reply", rename_all = "snake_case")]
 pub enum Response {
+    /// The allowed application names.
+    AllowedApps {
+        /// Application names, as the daemon sees them.
+        apps: Vec<String>,
+    },
     /// The window that was read.
     Screen {
         /// Name this observation in the next action.
@@ -122,6 +148,29 @@ pub enum Response {
         status: String,
         /// Why, in words.
         detail: String,
+    },
+    /// What a model answered to `think`.
+    Think {
+        /// Provider name that answered.
+        provider: String,
+        /// Model name that answered.
+        model: String,
+        /// The model's text answer.
+        text: String,
+        /// Tokens the call used, when the API reports them.
+        tokens_used: u32,
+        /// Cost in USD, when the provider knows it.
+        cost_usd: f64,
+    },
+    /// The autonomous loop finished.
+    Run {
+        /// `success`, `steps`, `budget`, `parse`, `not_run`, `refused`,
+        /// `stopped`, or `error`.
+        status: String,
+        /// One-line summary.
+        summary: String,
+        /// Human-readable steps, one per line.
+        transcript: String,
     },
     /// The request was refused before any action was proposed.
     Error {

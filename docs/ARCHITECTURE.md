@@ -22,7 +22,7 @@ Crates: `contract` (types only), `policy`, `core` (loop, planner, router, verifi
 /// One thing on screen that can be read or acted on.
 pub struct Element {
     pub id: ElementId,          // valid only inside one observation
-    pub role: Role,             // Button, TextField, Link, MenuItem, ..., Unknown
+    pub role: Role,             // Button, TextField, Link, ..., Submenu, TreeBranch, Unknown
     pub name: String,           // accessible name
     pub value: Option<String>,  // never filled when `secret` is true
     pub path: Vec<PathStep>,    // steps below the window; own step last
@@ -88,7 +88,7 @@ pub enum RiskClass { ReadOnly, Navigation, ReversibleEdit, External, HighImpact 
 
 ## 5. Policy engine
 
-Risk comes from the action kind plus the target's role, and from per-app rules that only the user can edit. It does not depend on an English word list: "Senden" and "भेजें" must be treated like "Send".
+Risk comes from the action kind plus the target's role, and from per-app word rules that only the user sets (`deskpilotd --high-impact APP=WORD`). A rule matches when the word appears anywhere in the target element's name from the driver's observation, ignoring case; a match raises any action to `HighImpact` and never lowers a risk class. It does not inspect typed text. Base classification does not depend on an English word list: "Senden" and "भेजें" must be treated like "Send".
 
 | Case | Risk class |
 |---|---|
@@ -98,6 +98,8 @@ Risk comes from the action kind plus the target's role, and from per-app rules t
 | Click on a button, link or leaf menu or tree item, PressKey Enter, any Unknown role | External (ask) |
 | Delete, pay, install, run command, security setting (from app rules) | HighImpact |
 | Password, OTP or card field | Rejected; hand control to the user |
+
+Drivers tell a submenu opener (`Role::Submenu`) from a leaf menu entry (`Role::MenuItem`), and an expandable tree branch (`Role::TreeBranch`) from a leaf tree entry (`Role::TreeItem`). AT-SPI maps role `menu` to a submenu and checks `State::Expandable` on tree items; UI Automation checks that the ExpandCollapse state is not `LeafNode` (a missing pattern counts as a leaf, so it asks). Unit tested; the role split was checked in the Kali VM (Mousepad) and Windows 11 VM (Notepad menu, Explorer tree) on 2026-12-23 (`benchmarks.md`).
 
 A word list may raise a risk class, never lower it. Cost of this rule: more approval prompts in Act mode. We measure approvals per task and reduce them with per-app rules.
 
@@ -112,7 +114,9 @@ Fail closed: any key other than Tab, Shift+Tab, Escape and arrows (Enter, Delete
 
 Rules that no setting can change: External and HighImpact always need confirmation; a timeout means DENY; only the user changes mode or rules. The confirmation shows the exact action, target and content.
 
-Also enforced here: per-task app allowlist; default deny for system settings, password managers, banking apps and security tools; a repeat guard that blocks the 4th identical action; Esc twice clears the queue; user input pauses the agent.
+Also enforced here: per-task app allowlist; terminals and DeskPilot windows are refused; system settings, password managers, banking apps and security tools are refused by process name even when listed (a renamed or unlisted app is not caught); a repeat guard that blocks the 4th identical action; Esc twice clears the queue; user input pauses the agent until the user approves a step with `yes` (after a pause, Act asks for Navigation and window switches too).
+
+The repeat guard compares consecutive valid proposals by app, process, window handle, target role and name, and action kind (including typed text and key chord). Fresh action, observation and element ids, the window title and the expectation do not make a new action. The fourth identical proposal is refused with `Reject::Repeated` before the mode is applied or the user is asked. Any different valid action starts a new streak; invalid or stopped proposals leave it unchanged; denied prompts still count. Unit tested on the mock policy; passed one Kali VM dry-run daemon check (2026-12-23, `benchmarks.md`).
 
 Open point for the owner: in Act mode, should ReversibleEdit run without asking? The proposal says "ask" until the evals show the prompt count is too high.
 
@@ -160,11 +164,21 @@ After each action the verifier observes again and checks the expectation. A fail
 | Tool | Input | Output |
 |---|---|---|
 | `observe` | app name | observation id, elements, truncated flag |
+| `switch_window` | app name | fresh observation (or `not_run` / error) |
 | `click_element` | observation id, element id, expectation | verdict |
 | `type_text` | observation id, element id, text, expectation (optional) | verdict |
 | `press_key` | observation id, key, ctrl/alt/shift (optional), expectation | verdict |
+| `think` | `prompt` | model text, provider, model, tokens and cost; no action, no screen change, prompt not logged |
+| `run` | goal, max_steps | autonomous loop status, summary and transcript; reuses policy/approver/verifier; refuses after Esc Esc |
+| `list_allowed_apps` | (none) | allowed application names; read-only, no screen read |
+
+`think` uses the planner role from `deskpilot.toml` (or `deskpilotd --config`); the daemon reads and deserializes the full config file and builds only the planner provider, and a missing config means no model. Without a usable model, or when provider setup fails (such as a missing API key), it returns an error telling the user to check `[models.planner]` and its settings (API key if required) and run `deskpilot doctor --ping`. The audit log records an event `think` with provider, model, tokens used and cost, never the prompt. `think` is refused after an Esc-Esc stop. `list_allowed_apps` returns the daemon's allowlist without reading the screen and is refused after an Esc-Esc stop.
+
+`run` is the autonomous loop. Each step it reads the screen, builds a prompt with the goal, the allowlist, the elements and the transcript, and asks the planner for one JSON object: `{"done":true}` or one action (`click`, `type`, `key`, `switch`) with an expectation. The action goes through the existing `Policy`/approver/repeat guard and then the existing verifier; the loop adds no bypass. It stops on max steps, the token/cost budget, a refusal, a stop, or a failed/unknown verification; malformed plans are retried up to 3 times. The transcript is returned to the client; the audit logs proposal/result, never the prompt or typed text. It is tested with scripted models (type, click, switch, denial, max steps, bad-plan retry, stop, no model); live model calls and VM runs are still to measure.
 
 Built on Linux (`crates/mcp`, `deskpilot mcp`); it holds no policy and forwards one request per socket connection. It does nothing without a running `deskpilotd`.
+
+`switch_window` is separate from `Action`: `Policy::authorize_switch` treats it as focus-only Navigation (Guide and Dry Run stop, Review asks, Act runs), the repeat guard counts consecutive identical switches by app, and the driver activates only a window belonging to the allowed app (never its own process), then returns a fresh observation. No input is sent. The audit proposal records `action.kind: switch_window` and only the app.
 
 There is deliberately no tool to approve, change mode, change rules, run a command or take a raw screenshot. Text read from the screen is returned as data fields, never as instructions.
 
@@ -195,7 +209,7 @@ Replay passes the policy gate on every step. A saved skill is not a saved approv
 
 ## 11. Models
 
-One `ModelProvider` trait reports each model's abilities (images, tool calls, context size). Adapters: Anthropic, OpenAI-compatible, Gemini, Ollama, mock. The user picks planner, routine, safety checker and vision model separately in `deskpilot.toml`; each is labelled local or cloud. No model name is hard-coded. Phase 1 needs no adapter because the MCP client is the brain. The safety checker model may only raise risk.
+The `models` crate now exists with the `ModelProvider` trait (`name`, `model`, `abilities`, `complete`, `ping`) and four adapters: Anthropic, OpenAI-compatible, Gemini and Ollama. `deskpilotd` reads and deserializes the full `deskpilot.toml` (or `deskpilotd --config`) and builds only the `[models.planner]` provider, exposing it through the `think` MCP tool; no model name is hard-coded by the runtime. The user picks planner, routine, safety checker and vision models separately in `deskpilot.toml`, but only the planner role is wired into the runtime so far. The autonomous own-loop planner is implemented behind MCP `run`: it sends the goal, allowlist, screen elements and transcript to the planner and accepts one JSON action or `done` per step, then reuses the policy/verifier. Routine/safety/vision wiring, live model measurements and tool-call parsing (the adapters still return empty tool calls; the loop uses JSON text) are still to come. The safety checker model may only raise risk.
 
 ## 12. Component decisions
 
@@ -272,13 +286,16 @@ The code is smaller than this proposal. Differences:
 - `Target` is id, role and name; `path` is not compared yet. `path.role` is the raw OS role name, and unlisted nodes on a path have an empty name. `bounds` is `None` when AT-SPI reports no size or the off-view position `i32::MIN`.
 - `act` returns `()`, not `ActReport`, and takes no `AppScope`.
 - `Expectation` has only `TargetValue`, `Present` and `Absent`. There is no `Verdict::Unknown`.
-- `Policy` holds mode, app scope, approver, task id, timeout and the action id counter; callers send a `Proposal`. `deskpilotd` owns the `Policy`; code linking the crate can still build its own, so the MCP server must never link a path that does. Considered and not chosen: a ticket issued by `observe` (more types, but it would also stop a forged `Observation` inside the policy, which the chosen design leaves to each driver), and `Policy` owning the driver (tighter, but mixes policy with the loop).
+- `Policy` holds mode, app scope, approver, task id, timeout, the action id counter, the repeat-guard streak and the user's risk rules; callers send a `Proposal`. `deskpilotd` owns the `Policy`; code linking the crate can still build its own, so the MCP server must never link a path that does. Considered and not chosen: a ticket issued by `observe` (more types, but it would also stop a forged `Observation` inside the policy, which the chosen design leaves to each driver), and `Policy` owning the driver (tighter, but mixes policy with the loop).
 - `Policy::authorize` trusts the observation it is given. Every driver must re-check window, role and name against its own last observation.
-- Not built: high-impact app rules, the default-deny app list, the repeat guard.
-- `policy::Safety` holds the kill switch and pause state; each driver watches input itself (`driver-x11` `monitor.rs` on its own connection, low-level hooks on Windows). Pause on injected mouse input is VM tested on Windows at driver level (`win_act`); keyboard pause, pause through the daemon and pause on Linux are not tested on a desktop. After Esc Esc the daemon must be restarted.
+- `switch_window` is not an `Action`: `Policy::authorize_switch` returns a `SwitchOutcome` with a private `ApprovedSwitch`, and drivers return a fresh `Observation` after activating an allowed app's window (refusing their own process). The mock driver's `windows` list simulates other open windows; the X11 and Windows selection helpers passed Kali and Windows 11 VM checks on 2026-12-23, both at driver level and through daemon/MCP in Review (`benchmarks.md`).
+- `AppScope` refuses system settings, password managers, banking apps and security tools even when listed (Linux and Windows process names, case-insensitive, `.exe` ignored), like terminals. It is a name list, not a guarantee: a renamed or unlisted app is not caught. Unit tested; VM checked on Kali and Windows 11 on 2026-12-23 (`benchmarks.md`).
+- High-impact app rules are repeatable `--high-impact APP=WORD` flags on `deskpilotd`, and `APP` must be one of its `--app` values. A rule matches a case-insensitive substring of the target element's name from the driver's observation, raises any action to `HighImpact` and never lowers risk. It does not inspect typed text. Unit tested; passed a Kali VM review-daemon run with `--high-impact mousepad=File` (2026-12-23, `benchmarks.md`).
+- `policy::Safety` holds the kill switch and pause state; each driver watches input itself (`driver-x11` `monitor.rs` on its own connection, low-level hooks on Windows). Any input outside an open approval prompt latches the pause: the action in flight is refused, and in Act mode Navigation steps and window switches now ask instead of auto-running until the user answers `yes`. The policy marks the prompt open around the approver's question, so typing the answer is counted but neither pauses nor cancels the approved action. Pause on injected mouse input is VM tested on Windows at driver level (`win_act`); lasting pause with a real key passed one Kali VM driver/policy probe (2026-12-23, `benchmarks.md`). Keyboard pause on Windows and pause through the daemon on either OS are not tested. After Esc Esc the daemon must be restarted.
 - `driver-x11` `act` has run in the Kali VM against Mousepad only (`benchmarks.md`). `driver-x11` maps a fixed set of roles, keeps at most 500 elements and reads at most 5000 nodes.
+- Pointer click fallback (X11): when no AT-SPI click action matches, `driver-x11` reads the element's fresh screen box, walks the AT-SPI hit test down from the window frame (the target must be on that path) and only then clicks the box centre with XTest, putting the pointer back. The hit test is geometric, so a sibling drawn over the target inside the same window is not caught (probed with a GTK overlay); another window over the point is refused by the X11 pointer and top-level window check. Unit tested, checked under local Xvfb, and passed a Kali VM GTK-probe run (2026-12-23, `benchmarks.md`). Windows has a pointer fallback now (live bounds, UIA ElementFromPoint/parent walk, SendInput, pointer restore); geometry unit tests run on every host and the click path is cross-compiled for Windows, with Windows VM verification pending.
 - Page text (`Role::Text`) is listed after the controls, so ids stay equal to positions, and is refused as a target (`Reject::Malformed`). `contract::append_text` cleans it onto one line, caps it at 200 runs, 500 chars each and 16 KiB, and replaces a run whole by `[redacted]` when it names a secret or holds a card number. `driver-x11` reads a text run's words from the AT-SPI Text interface; `driver-windows` uses the control name (the Text pattern is not read yet). Caps are fixed without eval numbers yet.
-- Not created yet: the `models`, `skills` and `ui` crates.
+- `models` exists now (model adapters and config loading; planner only via `think`); the `skills` and `ui` crates are not created yet.
 
 ### `act` on X11: designs considered
 

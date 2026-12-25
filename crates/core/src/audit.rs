@@ -39,6 +39,15 @@ impl<W: Write> AuditLog<W> {
         }))
     }
 
+    /// Record a request to bring an app's window to the front.
+    pub fn switch(&mut self, app: &str) -> io::Result<()> {
+        self.line(json!({
+            "event": "proposal",
+            "app": app,
+            "action": {"kind": "switch_window"},
+        }))
+    }
+
     /// Record the user's answer to an approval prompt.
     pub fn decision(&mut self, what: &str, answer: Approval) -> io::Result<()> {
         let answer = format!("{answer:?}");
@@ -48,6 +57,23 @@ impl<W: Write> AuditLog<W> {
     /// Record how the step ended. `outcome` must not contain typed text.
     pub fn result(&mut self, outcome: &str) -> io::Result<()> {
         self.line(json!({"event": "result", "outcome": outcome}))
+    }
+
+    /// Record a model call. The prompt is not logged: only counts and cost.
+    pub fn think(
+        &mut self,
+        provider: &str,
+        model: &str,
+        tokens_used: u32,
+        cost_usd: f64,
+    ) -> io::Result<()> {
+        self.line(json!({
+            "event": "think",
+            "provider": provider,
+            "model": model,
+            "tokens_used": tokens_used,
+            "cost_usd": cost_usd,
+        }))
     }
 
     fn line(&mut self, mut value: Value) -> io::Result<()> {
