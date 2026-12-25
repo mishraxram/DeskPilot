@@ -220,7 +220,7 @@ fn convert(expect: Expect) -> Result<Expectation, String> {
 fn parse_role(text: &str) -> Result<Role, String> {
     use Role::*;
     [
-        Button, TextField, Link, MenuItem, TreeItem, Tab, CheckBox, Unknown,
+        Button, TextField, Link, Menu, MenuItem, TreeItem, Tab, CheckBox, Unknown,
     ]
     .into_iter()
     .find(|role| format!("{role:?}") == text)

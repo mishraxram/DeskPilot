@@ -63,7 +63,9 @@ pub(crate) fn role(id: i32, editable: bool) -> Option<Role> {
         "Hyperlink" => Some(Role::Link),
         // A text run is data to read, never a target.
         "Text" => Some(Role::Text),
-        "Menu" | "MenuBar" | "MenuItem" => Some(Role::MenuItem),
+        "Menu" | "MenuBar" => Some(Role::Menu),
+        // UIA reports MenuItem for both submenu openers and leaf commands; keep it External until pattern-gated and VM-tested.
+        "MenuItem" => Some(Role::MenuItem),
         "TabItem" => Some(Role::Tab),
         "TreeItem" => Some(Role::TreeItem),
         "ComboBox" | "ListItem" | "DataItem" | "Image" => Some(Role::Unknown),
@@ -73,7 +75,11 @@ pub(crate) fn role(id: i32, editable: bool) -> Option<Role> {
 
 /// An unnamed image, menu container or text run tells the planner nothing.
 pub(crate) fn keep(role: Role, name: &str) -> bool {
-    !(name.is_empty() && matches!(role, Role::Unknown | Role::MenuItem | Role::Text))
+    !(name.is_empty()
+        && matches!(
+            role,
+            Role::Unknown | Role::Menu | Role::MenuItem | Role::Text
+        ))
 }
 
 /// True when a control, or the words it shows, must never be read.
@@ -102,6 +108,8 @@ mod tests {
     fn control_types_map_to_roles() {
         assert_eq!(role(50000, false), Some(Role::Button));
         assert_eq!(role(50004, false), Some(Role::TextField));
+        assert_eq!(role(50009, false), Some(Role::Menu));
+        assert_eq!(role(50010, false), Some(Role::Menu));
         assert_eq!(role(50011, false), Some(Role::MenuItem));
         assert_eq!(role(50019, false), Some(Role::Tab));
         assert_eq!(role(50030, true), Some(Role::TextField));
@@ -117,6 +125,7 @@ mod tests {
         assert_eq!(bounds(1, 2, 0, 5), None);
         assert_eq!(bounds(1, 2, -3, 5), None);
         assert!(bounds(-8, -8, 3, 5).is_some());
+        assert!(!keep(Role::Menu, ""));
         assert!(!keep(Role::MenuItem, ""));
         assert!(keep(Role::Button, ""));
         assert!(!keep(Role::Text, ""));

@@ -30,7 +30,9 @@ pub enum Role {
     TextField,
     /// Hyperlink.
     Link,
-    /// Menu entry.
+    /// Menu or submenu opener (opening it navigates without running a command).
+    Menu,
+    /// Leaf menu entry (may run a command, so it is classed External).
     MenuItem,
     /// Tree entry.
     TreeItem,

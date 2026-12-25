@@ -109,10 +109,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("1. type; expect Ok");
     step(Role::TextField, None, typed(), shows(), |_| {})?;
     println!("2. click menu; expect Ok; check by eye that the menu opened");
-    let open = Expectation::Present(Role::MenuItem, menu.clone());
-    step(Role::MenuItem, Some(&menu), ActionKind::Click, open, |_| {})?;
+    let open = Expectation::Present(Role::Menu, menu.clone());
+    step(Role::Menu, Some(&menu), ActionKind::Click, open, |_| {})?;
     println!("3. forged role; expect TargetMismatch (press Escape first)");
-    // Picked by the forged role; the driver's own observation still says menu item.
+    // Picked by the forged role; the driver's own observation still says menu.
     step(
         Role::Button,
         Some(&menu),
@@ -120,7 +120,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         shows(),
         |seen| {
             for element in &mut seen.elements {
-                if element.role == Role::MenuItem {
+                if element.role == Role::Menu {
                     element.role = Role::Button;
                 }
             }
