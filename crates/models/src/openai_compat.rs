@@ -98,7 +98,7 @@ impl ModelProvider for OpenAICompatProvider {
                     content: Some(m.content.clone()),
                 })
                 .collect(),
-            max_tokens: 8192,
+            max_tokens: 4096,
         };
 
         let response = self
