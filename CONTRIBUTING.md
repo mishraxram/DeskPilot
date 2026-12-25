@@ -50,25 +50,34 @@ No API key is required to build or run the test suite.
 
 ## Development Workflow
 
-1. Branch from `main`. Do not push directly to `main` without the owner's agreement.
-2. Write the test first for `contract`, `policy`, `core`, and drivers. Keep diffs under about 400 lines.
-3. Run the local CI suite:
-   ```sh
-   cargo xtask ci
-   ```
-   This runs:
-   - `cargo fmt --all -- --check`
-   - `cargo clippy --locked --workspace --all-targets -- -D warnings`
-   - `cargo test --locked --workspace`
-4. Optional checks:
+1. **Branching & PR targets:**
+   - `main` is protected for stable releases (updated via PRs from `develop`).
+   - `develop` is the default integration branch. Create all feature, fix, and chore branches from `develop` and open PRs targeting `develop`.
+   - Do not push directly to `main` or `develop`, and never auto-merge PRs.
+2. **Testing requirements:**
+   - Write tests first for `contract`, `policy`, `core`, and drivers.
+   - Run the local CI suite before opening a PR:
+     ```sh
+     cargo xtask ci
+     ```
+     This runs:
+     - `cargo fmt --all -- --check`
+     - `cargo clippy --locked --workspace --all-targets -- -D warnings`
+     - `cargo test --locked --workspace`
+   - Both GitHub Actions CI checks (`check (ubuntu-latest)` and `check (windows-latest)`) must pass before merging.
+3. **Optional checks:**
    ```sh
    cargo doc --workspace --no-deps
    cargo xtask eval --os linux
    cargo xtask eval --os windows
    ```
    `driver-x11` includes an `#[ignore]` window-raise test that requires Xvfb with a window manager.
+4. **Meaningful-contribution review criteria:**
+   - Solves a concrete issue, task, or bug; avoids speculative abstractions or unrelated drive-by edits.
+   - Keeps diffs focused (under about 400 lines) with tests covering new behavior or regressions.
+   - Preserves all safety gates (`crates/policy`) and Windows/Kali parity (or documents the gap in [`docs/ROADMAP.md`](docs/ROADMAP.md)).
 5. Commit as `area: summary`, for example `policy: deny on approval timeout`.
-6. Open a pull request and fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md), including **Rust notes** (a 1-2 line explanation of each new Rust concept used).
+6. Open a pull request targeting `develop` and fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md), including **Rust notes** (a 1-2 line explanation of each new Rust concept used).
 
 ## Security Issues
 
