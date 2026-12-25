@@ -73,6 +73,46 @@ fn nothing_is_read_after_a_stop() {
 }
 
 #[test]
+fn allowed_apps_returns_the_scope_without_reading_the_screen() {
+    let scope = AppScope {
+        apps: vec!["mousepad".into(), "firefox".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let yes = Box::new(Always(Approval::Yes));
+    let policy = Policy::new(Mode::Review, scope, yes, TaskId(1), timeout);
+    let mut d = Daemon::new(Box::new(mock("mousepad")), policy, Vec::new());
+
+    match d.handle(Request::AllowedApps) {
+        Response::AllowedApps { apps } => {
+            assert_eq!(
+                apps,
+                vec![String::from("mousepad"), String::from("firefox")]
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn allowed_apps_is_refused_after_a_stop() {
+    let scope = AppScope {
+        apps: vec!["mousepad".into()],
+    };
+    let timeout = Duration::from_secs(5);
+    let safety = Safety::default();
+    let yes = Box::new(Always(Approval::Yes));
+    let policy = Policy::new(Mode::Review, scope, yes, TaskId(1), timeout).guarded(safety.clone());
+    let mut d = Daemon::new(Box::new(mock("mousepad")), policy, Vec::new());
+    safety.stop();
+
+    let reply = d.handle(Request::AllowedApps);
+    let Response::Error { message } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(message, Reject::Stopped.to_string());
+}
+
+#[test]
 fn a_changed_window_is_rejected() {
     let scope = AppScope {
         apps: vec!["mousepad".into()],
